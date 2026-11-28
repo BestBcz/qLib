@@ -14,13 +14,13 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class ChatHandler implements Listener {
 
-    @Getter private static final List<ChatPlayer> chatPlayers = new ArrayList<>();
+    @Getter private static final List<ChatPlayer> chatPlayers = new CopyOnWriteArrayList<>();
     @Getter private static boolean initiated = false;
     @Setter private static ChatPopulator defaultPopulator = new ChatPopulator.PublicChatProvider();
     @Getter private static final CancellationDetector<AsyncPlayerChatEvent> detector = new CancellationDetector<>(AsyncPlayerChatEvent.class);
@@ -30,7 +30,10 @@ public class ChatHandler implements Listener {
         initiated = true;
         Bukkit.getPluginManager().registerEvents(new ChatHandler(), qLib.getInstance());
         ChatHandler.getDetector().addListener((plugin, event) -> {
-            if(plugin != qLib.getInstance()) ChatHandler.getChatPlayer(event.getPlayer().getUniqueId()).setChatCancelled(true);
+            if(plugin != qLib.getInstance()) {
+                ChatPlayer chatPlayer = ChatHandler.getChatPlayer(event.getPlayer().getUniqueId());
+                if(chatPlayer != null) chatPlayer.setChatCancelled(true);
+            }
         });
     }
 
@@ -62,14 +65,18 @@ public class ChatHandler implements Listener {
 
         Player player = event.getPlayer();
         ChatPlayer chatPlayer = getChatPlayer(player.getUniqueId());
+        if(chatPlayer == null) return;
 
-        ChatPopulator chatPopulator = chatPlayer.getRegisteredPopulators().stream().filter(chatPopulator1 -> chatPopulator1.getChatChar() == event.getMessage().charAt(0)).findFirst().orElse(null);
+        String message = event.getMessage();
+        if(message == null || message.isEmpty()) return;
+
+        ChatPopulator chatPopulator = chatPlayer.getRegisteredPopulators().stream().filter(chatPopulator1 -> chatPopulator1.getChatChar() == message.charAt(0)).findFirst().orElse(null);
         if(chatPopulator != null) {
-            chatPopulator.handleChat(player, event.getMessage().substring(1));
+            chatPopulator.handleChat(player, message.substring(1));
             event.setCancelled(true);
         }
         else if(chatPlayer.getSelectedPopulator() != null)  {
-            chatPlayer.getSelectedPopulator().handleChat(player, event.getMessage());
+            chatPlayer.getSelectedPopulator().handleChat(player, message);
             event.setCancelled(true);
         }
     }

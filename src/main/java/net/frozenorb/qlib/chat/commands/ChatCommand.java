@@ -15,6 +15,7 @@ public class ChatCommand {
     @Command(names = "chat", permission = "")
     public static void chat(Player player) {
         ChatPlayer chatPlayer = ChatHandler.getChatPlayer(player.getUniqueId());
+        if(chatPlayer == null || chatPlayer.getSelectedPopulator() == null) return;
         if(qLib.isMinehq()) {
             player.sendMessage(ChatColor.GRAY + ChatColor.STRIKETHROUGH.toString() + StringUtils.repeat('-', 53));
             player.sendMessage(ChatColor.YELLOW.toString() + ChatColor.BOLD + "Chat " + ChatColor.WHITE.toString() + ChatColor.BOLD + "Modes:");
@@ -35,6 +36,7 @@ public class ChatCommand {
     @Command(names = "pc", permission = "")
     public static void pc(Player player, @Param(name = "message", wildcard = true, defaultValue = "   ") String message) {
         ChatPlayer chatPlayer = ChatHandler.getChatPlayer(player.getUniqueId());
+        if(chatPlayer == null) return;
         ChatPopulator chatPopulator = new ChatPopulator.PublicChatProvider();
         if(message.equals("   ")) chatPlayer.setActiveType(chatPopulator);
         else chatPopulator.handleChat(player, message);

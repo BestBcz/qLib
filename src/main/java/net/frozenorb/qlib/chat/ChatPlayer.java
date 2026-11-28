@@ -8,15 +8,15 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @Getter
 public class ChatPlayer {
 
     private final UUID uuid;
-    private final List<ChatPopulator> registeredPopulators = new ArrayList<>();
+    private final List<ChatPopulator> registeredPopulators = new CopyOnWriteArrayList<>();
     @Setter private ChatPopulator selectedPopulator;
     @Setter private boolean chatCancelled = false, cancelCheck = false;
 

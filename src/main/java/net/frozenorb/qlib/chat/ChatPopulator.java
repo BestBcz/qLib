@@ -54,7 +54,7 @@ public abstract class ChatPopulator {
             return null;
         }
 
-        if(chatPlayer.isChatCancelled()) {
+        if(chatPlayer != null && chatPlayer.isChatCancelled()) {
             player.sendMessage(ChatColor.RED + "You can't send a message right now.");
             chatPlayer.setChatCancelled(false);
             return null;
