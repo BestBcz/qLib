@@ -19,13 +19,16 @@ public final class ScoreboardTeamPacketMod {
     private static Field gField;
 
     public ScoreboardTeamPacketMod(String name, String prefix, String suffix, Collection<String> players, int paramInt) {
+        String safeName = ScoreboardTextSanitizer.sanitizeTeamName("ScoreboardTeamPacketMod", name);
         try {
-            aField.set(this.packet, name);
+            aField.set(this.packet, safeName);
             fField.set(this.packet, paramInt);
             if (paramInt == 0 || paramInt == 2) {
-                bField.set(this.packet, name);
-                cField.set(this.packet, prefix);
-                dField.set(this.packet, suffix);
+                String safePrefix = ScoreboardTextSanitizer.sanitizeTeamPart("ScoreboardTeamPacketMod", "prefix", safeName, prefix);
+                String safeSuffix = ScoreboardTextSanitizer.sanitizeTeamPart("ScoreboardTeamPacketMod", "suffix", safeName, suffix);
+                bField.set(this.packet, safeName);
+                cField.set(this.packet, safePrefix);
+                dField.set(this.packet, safeSuffix);
                 gField.set(this.packet, 3);
             }
         }
@@ -33,36 +36,45 @@ public final class ScoreboardTeamPacketMod {
             e.printStackTrace();
         }
         if (paramInt == 0) {
-            this.addAll(players);
+            this.addAll(safeName, players);
         }
     }
 
     public ScoreboardTeamPacketMod(String name, Collection<String> players, int paramInt) {
+        String safeName = ScoreboardTextSanitizer.sanitizeTeamName("ScoreboardTeamPacketMod", name);
         try {
             gField.set(this.packet, 3);
-            aField.set(this.packet, name);
+            aField.set(this.packet, safeName);
             fField.set(this.packet, paramInt);
         }
         catch (Exception e) {
             e.printStackTrace();
         }
-        this.addAll(players);
+        this.addAll(safeName, players);
     }
 
     @SneakyThrows
     public void sendToPlayer(Player bukkitPlayer) {
-        //System.out.println("ScoreboardTeamPacketMod - " + eField.get(this.packet));
-        //System.out.println("Sending to " + bukkitPlayer.getName());
-
-        ((CraftPlayer)bukkitPlayer).getHandle().playerConnection.sendPacket(this.packet);
+        if (!(bukkitPlayer instanceof CraftPlayer)) {
+            return;
+        }
+        net.minecraft.server.v1_7_R4.EntityPlayer handle = ((CraftPlayer) bukkitPlayer).getHandle();
+        if (handle == null || handle.playerConnection == null) {
+            return;
+        }
+        handle.playerConnection.sendPacket(this.packet);
     }
 
-    private void addAll(Collection<String> col) {
+    @SuppressWarnings("unchecked")
+    private void addAll(String safeName, Collection<String> col) {
         if (col == null) {
             return;
         }
         try {
-            ((Collection<String>)eField.get(this.packet)).addAll(col);
+            Collection<String> target = (Collection<String>) eField.get(this.packet);
+            for (String entry : col) {
+                target.add(ScoreboardTextSanitizer.sanitizeTeamEntry("ScoreboardTeamPacketMod", safeName, entry));
+            }
         }
         catch (Exception e) {
             e.printStackTrace();

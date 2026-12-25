@@ -3,6 +3,7 @@ package net.frozenorb.qlib.nametag;
 import java.util.ArrayList;
 
 import net.frozenorb.qlib.packet.ScoreboardTeamPacketMod;
+import net.frozenorb.qlib.packet.ScoreboardTextSanitizer;
 
 public final class NametagInfo {
 
@@ -12,10 +13,10 @@ public final class NametagInfo {
     private final ScoreboardTeamPacketMod teamAddPacket;
 
     protected NametagInfo(String name, String prefix, String suffix) {
-        this.name = name;
-        this.prefix = prefix;
-        this.suffix = suffix;
-        this.teamAddPacket = new ScoreboardTeamPacketMod(name, prefix, suffix, new ArrayList<>(), 0);
+        this.name = ScoreboardTextSanitizer.clampTeamName(name, ScoreboardTextSanitizer.MAX_TEAM_NAME_LENGTH);
+        this.prefix = ScoreboardTextSanitizer.clamp(prefix, ScoreboardTextSanitizer.MAX_TEAM_PART_LENGTH);
+        this.suffix = ScoreboardTextSanitizer.clamp(suffix, ScoreboardTextSanitizer.MAX_TEAM_PART_LENGTH);
+        this.teamAddPacket = new ScoreboardTeamPacketMod(this.name, this.prefix, this.suffix, new ArrayList<>(), 0);
     }
 
     public boolean equals(Object other) {

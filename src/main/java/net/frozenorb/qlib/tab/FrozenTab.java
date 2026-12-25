@@ -1,6 +1,7 @@
 package net.frozenorb.qlib.tab;
 
 import net.frozenorb.qlib.packet.ScoreboardTeamPacketMod;
+import net.frozenorb.qlib.packet.ScoreboardTextSanitizer;
 import net.minecraft.server.v1_7_R4.ChatSerializer;
 import net.minecraft.server.v1_7_R4.EntityPlayer;
 import net.minecraft.util.com.mojang.authlib.GameProfile;
@@ -65,13 +66,6 @@ public final class FrozenTab {
     private void updateTabList(String name, int ping, GameProfile profile, int action) {
         PlayerInfoPacketMod playerInfoPacketMod = new PlayerInfoPacketMod("$" + name, ping, profile, action);
         playerInfoPacketMod.sendToPlayer(this.player);
-    }
-
-    private String[] splitString(String line) {
-        if (line.length() <= 16) {
-            return new String[]{line, ""};
-        }
-        return new String[]{line.substring(0, 16), line.substring(16)};
     }
 
     protected void update() {
@@ -150,21 +144,37 @@ public final class FrozenTab {
         }
     }
 
+    static String[] formatEntryParts(String entry) {
+        if (entry == null || entry.isEmpty()) {
+            return new String[]{"", ""};
+        }
+        if (entry.length() <= 16) {
+            return new String[]{ScoreboardTextSanitizer.clamp(entry, 16), ""};
+        }
+        int split = 16;
+        if (Character.isHighSurrogate(entry.charAt(split - 1)) && Character.isLowSurrogate(entry.charAt(split))) {
+            split--;
+        }
+        if (split > 0 && entry.charAt(split - 1) == ChatColor.COLOR_CHAR) {
+            split--;
+        }
+        String prefix = ScoreboardTextSanitizer.clamp(entry.substring(0, split), 16);
+        String suffixBody = entry.substring(split);
+        if (suffixBody.isEmpty()) {
+            return new String[]{prefix, ""};
+        }
+        String lastColors = ChatColor.getLastColors(prefix);
+        String suffixPrefix = lastColors.isEmpty() ? ChatColor.RESET.toString() : lastColors;
+        suffixPrefix = ScoreboardTextSanitizer.clamp(suffixPrefix, 16);
+        int maxSuffixBody = Math.max(0, 16 - suffixPrefix.length());
+        String suffix = suffixPrefix + ScoreboardTextSanitizer.clamp(suffixBody, maxSuffixBody);
+        return new String[]{prefix, suffix};
+    }
+
     private void update(String entryName, String teamName, String entry, int ping) {
-        String[] entryStrings = this.splitString(entry);
+        String[] entryStrings = formatEntryParts(entry);
         String prefix = entryStrings[0];
         String suffix = entryStrings[1];
-        if (!suffix.isEmpty()) {
-            if (prefix.charAt(prefix.length() - 1) == '\u00a7') {
-                prefix = prefix.substring(0, prefix.length() - 1);
-                suffix = '\u00a7' + suffix;
-            }
-            String suffixPrefix = ChatColor.RESET.toString();
-            if (!ChatColor.getLastColors(prefix).isEmpty()) {
-                suffixPrefix = ChatColor.getLastColors(prefix);
-            }
-            suffix = suffix.length() <= 14 ? suffixPrefix + suffix : suffixPrefix + suffix.substring(0, 14);
-        }
         this.updateScore(teamName, prefix, suffix);
         this.updateTabList(entryName, ping, 2);
         this.previousNames.put(entryName, entry);
