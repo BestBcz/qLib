@@ -8,7 +8,7 @@ import net.frozenorb.qlib.deathmessage.listener.DisconnectListener;
 import net.frozenorb.qlib.deathmessage.tracker.*;
 import net.frozenorb.qlib.qLib;
 import lombok.NoArgsConstructor;
-import net.minecraft.util.com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableList;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 

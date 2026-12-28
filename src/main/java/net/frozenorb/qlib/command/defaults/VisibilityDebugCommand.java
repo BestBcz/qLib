@@ -5,7 +5,7 @@ import java.util.List;
 import net.frozenorb.qlib.visibility.FrozenVisibilityHandler;
 import net.frozenorb.qlib.command.Command;
 import net.frozenorb.qlib.command.Param;
-import net.minecraft.util.com.google.common.collect.Iterables;
+import com.google.common.collect.Iterables;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 

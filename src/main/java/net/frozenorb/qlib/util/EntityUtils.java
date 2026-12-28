@@ -10,7 +10,8 @@ import java.util.Map;
 public final class EntityUtils {
 
     private static final Map<EntityType, String> displayNames = new EnumMap<>(EntityType.class);
-    private static int currentFakeEntityId = -1;
+    // The legacy mount protocol reserves -1 for detach.
+    private static final java.util.concurrent.atomic.AtomicInteger nextId = new java.util.concurrent.atomic.AtomicInteger(-2);
 
     public static String getName(EntityType type) {
         return displayNames.get(type);
@@ -29,7 +30,7 @@ public final class EntityUtils {
     }
 
     public static int getFakeEntityId() {
-        return currentFakeEntityId--;
+        return nextId.getAndDecrement();
     }
 
     static {

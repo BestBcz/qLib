@@ -10,7 +10,7 @@ import net.frozenorb.qlib.deathmessage.FrozenDeathMessageHandler;
 import net.frozenorb.qlib.deathmessage.damage.Damage;
 import net.frozenorb.qlib.deathmessage.damage.PlayerDamage;
 import net.frozenorb.qlib.deathmessage.damage.UnknownDamage;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;

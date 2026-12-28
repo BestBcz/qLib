@@ -1,6 +1,7 @@
 package net.frozenorb.qlib;
 
-import com.comphenix.protocol.ProtocolLibrary;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import net.frozenorb.qlib.autoreboot.AutoRebootHandler;
 import net.frozenorb.qlib.boss.FrozenBossBarHandler;
@@ -10,7 +11,6 @@ import net.frozenorb.qlib.economy.FrozenEconomyHandler;
 import net.frozenorb.qlib.event.HalfHourEvent;
 import net.frozenorb.qlib.event.HourEvent;
 import net.frozenorb.qlib.hologram.FrozenHologramHandler;
-import net.frozenorb.qlib.hologram.listener.HologramListener;
 import net.frozenorb.qlib.nametag.FrozenNametagHandler;
 import net.frozenorb.qlib.protocol.InventoryAdapter;
 import net.frozenorb.qlib.protocol.LagCheck;
@@ -35,7 +35,6 @@ import com.google.gson.GsonBuilder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.BlockVector;
 import org.bukkit.util.Vector;
 import redis.clients.jedis.Jedis;
@@ -64,6 +63,8 @@ public final class qLib extends JavaPlugin {
 
     //public static final Gson PLAIN_GSON;
     @Getter private SignGUI signGUI;
+    private final java.util.List<PacketListenerAbstract> listeners = new java.util.ArrayList<>();
+    private ScheduledExecutorService hourExecutor;
     private JedisPool localJedisPool;
     private JedisPool backboneJedisPool;
 
@@ -105,31 +106,32 @@ public final class qLib extends JavaPlugin {
         this.getServer().getScheduler().scheduleSyncRepeatingTask(this, new TPSUtils(), 1L, 1L);
         ItemUtils.load();
         this.getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
-        new BukkitRunnable(){
-
-            public void run() {
-                if (Bukkit.getPluginManager().getPlugin("CommonLibs") != null || Bukkit.getPluginManager().getPlugin("ProtocolLib") != null) {
-                    ProtocolLibrary.getProtocolManager().addPacketListener(new InventoryAdapter());
-                    PingAdapter ping = new PingAdapter();
-                    ProtocolLibrary.getProtocolManager().addPacketListener(ping);
-                    Bukkit.getPluginManager().registerEvents(ping, qLib.getInstance());
-                    new LagCheck().runTaskTimerAsynchronously(qLib.this, 100L, 100L);
-                    ProtocolLibrary.getProtocolManager().addPacketListener(new TabAdapter());
-                    Bukkit.getPluginManager().registerEvents(new HologramListener(), qLib.this);
-                }
-            }
-        }.runTaskLater(this, 1L);
+        InventoryAdapter inventory = new InventoryAdapter();
+        PingAdapter ping = new PingAdapter();
+        listeners.add(inventory);
+        listeners.add(ping);
+        listeners.add(new TabAdapter());
+        listeners.forEach(PacketEvents.getAPI().getEventManager()::registerListener);
+        Bukkit.getPluginManager().registerEvents(inventory, this);
+        Bukkit.getPluginManager().registerEvents(ping, this);
+        new LagCheck().runTaskTimer(this, 100L, 100L);
         Bukkit.getPluginManager().registerEvents(new RedstoneListener(), this);
         this.setupHourEvents();
         signGUI = new SignGUI(this);
     }
 
     public void onDisable() {
+        if (hourExecutor != null) hourExecutor.shutdownNow();
+        if (signGUI != null) signGUI.destroy();
+        for (PacketListenerAbstract listener : listeners) PacketEvents.getAPI().getEventManager().unregisterListener(listener);
+        listeners.clear();
+        InventoryAdapter.getCurrentlyOpen().clear();
+        PingAdapter.clear();
         if (FrozenEconomyHandler.isInitiated()) {
             FrozenEconomyHandler.saveAll();
         }
-        this.localJedisPool.close();
-        this.backboneJedisPool.close();
+        if (localJedisPool != null) localJedisPool.close();
+        if (backboneJedisPool != null) backboneJedisPool.close();
     }
 
     /*
@@ -199,12 +201,12 @@ public final class qLib extends JavaPlugin {
     }
 
     private void setupHourEvents() {
-        ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(new ThreadFactoryBuilder().setNameFormat("qLib - Hour Event Thread").setDaemon(true).build());
+        hourExecutor = Executors.newSingleThreadScheduledExecutor(new ThreadFactoryBuilder().setNameFormat("qLib - Hour Event Thread").setDaemon(true).build());
         int minOfHour = Calendar.getInstance().get(12);
         int minToHour = 60 - minOfHour;
         int minToHalfHour = minToHour >= 30 ? minToHour : 30 - minOfHour;
-        executor.scheduleAtFixedRate(() -> Bukkit.getScheduler().runTask(this, () -> Bukkit.getPluginManager().callEvent(new HourEvent(Calendar.getInstance().get(11)))), minToHour, 60L, TimeUnit.MINUTES);
-        executor.scheduleAtFixedRate(() -> Bukkit.getScheduler().runTask(this, () -> Bukkit.getPluginManager().callEvent(new HalfHourEvent(Calendar.getInstance().get(11), Calendar.getInstance().get(12)))), minToHalfHour, 30L, TimeUnit.MINUTES);
+        hourExecutor.scheduleAtFixedRate(() -> Bukkit.getScheduler().runTask(this, () -> Bukkit.getPluginManager().callEvent(new HourEvent(Calendar.getInstance().get(11)))), minToHour, 60L, TimeUnit.MINUTES);
+        hourExecutor.scheduleAtFixedRate(() -> Bukkit.getScheduler().runTask(this, () -> Bukkit.getPluginManager().callEvent(new HalfHourEvent(Calendar.getInstance().get(11), Calendar.getInstance().get(12)))), minToHalfHour, 30L, TimeUnit.MINUTES);
     }
 
     public static qLib getInstance() {

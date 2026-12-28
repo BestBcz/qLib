@@ -6,17 +6,15 @@ import com.google.common.collect.ImmutableSet;
 import net.frozenorb.qlib.qLib;
 import net.frozenorb.qlib.packet.ScoreboardTeamPacketMod;
 import net.frozenorb.qlib.util.LinkedList;
-import net.minecraft.server.v1_7_R4.Packet;
-import net.minecraft.server.v1_7_R4.PacketPlayOutScoreboardScore;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Scoreboard;
 
-import java.lang.reflect.Field;
 import java.util.*;
 
 public final class FrozenScoreboard {
@@ -86,17 +84,6 @@ public final class FrozenScoreboard {
         }
     }
 
-    private void setField(Packet packet, String field, Object value) {
-        try {
-            Field fieldObject = packet.getClass().getDeclaredField(field);
-            fieldObject.setAccessible(true);
-            fieldObject.set(packet, value);
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
     private void createAndAddMember(String scoreTitle) {
         Player player = Bukkit.getPlayer(this.player);
         if(player == null) return;
@@ -110,13 +97,13 @@ public final class FrozenScoreboard {
     private void setScore(String score, int value) {
         Player player = Bukkit.getPlayer(this.player);
         if(player == null) return;
-        PacketPlayOutScoreboardScore scoreboardScorePacket = new PacketPlayOutScoreboardScore();
-        this.setField(scoreboardScorePacket, "a", score);
-        this.setField(scoreboardScorePacket, "b", this.objective.getName());
-        this.setField(scoreboardScorePacket, "c", value);
-        this.setField(scoreboardScorePacket, "d", 0);
         this.displayedScores.put(score, value);
-        ((CraftPlayer)player).getHandle().playerConnection.sendPacket(scoreboardScorePacket);
+        sendScore(player, score, WrapperPlayServerUpdateScore.Action.CREATE_OR_UPDATE_ITEM, Optional.of(value));
+    }
+
+    private void sendScore(Player player, String entry, WrapperPlayServerUpdateScore.Action action, Optional<Integer> score) {
+        PacketEvents.getAPI().getPlayerManager().sendPacket(player,
+                new WrapperPlayServerUpdateScore(entry, action, objective.getName(), score));
     }
 
     private void removeScore(String score) {
@@ -125,7 +112,7 @@ public final class FrozenScoreboard {
         this.displayedScores.remove(score);
         this.scorePrefixes.remove(score);
         this.scoreSuffixes.remove(score);
-        ((CraftPlayer)player).getHandle().playerConnection.sendPacket(new PacketPlayOutScoreboardScore(score));
+        sendScore(player, score, WrapperPlayServerUpdateScore.Action.REMOVE_ITEM, Optional.empty());
     }
 
     private void updateScore(String score, String prefix, String suffix) {

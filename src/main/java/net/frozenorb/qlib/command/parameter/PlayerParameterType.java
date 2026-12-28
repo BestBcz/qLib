@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 import net.frozenorb.qlib.visibility.FrozenVisibilityHandler;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import net.frozenorb.qlib.command.ParameterType;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -32,28 +32,14 @@ public class PlayerParameterType implements ParameterType<Player> {
     }
 
     public Player playerCheck(CommandSender sender, String value) {
-        Player player = Bukkit.getServer().getPlayer(value);
-        if(player == null) {
-            player = Bukkit.getPlayerByDisguise(value);
-            if(player == null) {
-                return null;
-            }
-        }
-
-        if(!(sender instanceof Player)) return player;
-
-        if(sender instanceof Player && !FrozenVisibilityHandler.treatAsOnline(player, (Player)sender)) {
-            return null;
-        }
-
-        if(player.isDisguised()) {
-            if(!player.getDisguisedName().equalsIgnoreCase(value) && !sender.hasPermission("basic.staff")) {
-                return player;
-            }else {
-                return null;
-            }
-        }
-
+        Player player = Bukkit.getPlayerExactByDisguise(value);
+        if (player == null) player = Bukkit.getPlayerExact(value);
+        if (player == null) player = Bukkit.getPlayerByDisguise(value);
+        if (player == null) player = Bukkit.getPlayer(value);
+        if (player == null || !(sender instanceof Player viewer)) return player;
+        if (!FrozenVisibilityHandler.treatAsOnline(player, viewer)) return null;
+        if (player.isDisguised() && viewer != player && !viewer.hasPermission("basic.staff")
+                && !org.bukkit.util.StringUtil.startsWithIgnoreCase(player.getDisguisedName(), value)) return null;
         return player;
     }
 

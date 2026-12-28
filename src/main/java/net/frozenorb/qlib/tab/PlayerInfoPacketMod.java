@@ -1,36 +1,31 @@
 package net.frozenorb.qlib.tab;
 
-import net.minecraft.server.v1_7_R4.PacketPlayOutPlayerInfo;
-import net.minecraft.util.com.mojang.authlib.GameProfile;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.player.GameMode;
+import com.github.retrooper.packetevents.protocol.player.TextureProperty;
+import com.github.retrooper.packetevents.protocol.player.UserProfile;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo.Action;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo.PlayerData;
+import com.mojang.authlib.GameProfile;
+import java.util.List;
 import org.bukkit.entity.Player;
 
-import java.lang.reflect.Field;
-
-public class PlayerInfoPacketMod {
-
-    private final PacketPlayOutPlayerInfo packet = new PacketPlayOutPlayerInfo();
+public final class PlayerInfoPacketMod {
+    private final Action action;
+    private final UserProfile profile;
+    private final int ping;
 
     public PlayerInfoPacketMod(String name, int ping, GameProfile profile, int action) {
-        this.setField("username", name);
-        this.setField("ping", ping);
-        this.setField("action", action);
-        this.setField("player", profile);
-    }
-
-    public void setField(String field, Object value) {
-        try {
-            Field fieldObject = this.packet.getClass().getDeclaredField(field);
-            fieldObject.setAccessible(true);
-            fieldObject.set(this.packet, value);
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-        }
+        this.action = Action.values()[action];
+        this.ping = ping;
+        List<TextureProperty> textures = profile.getProperties().values().stream()
+                .map(p -> new TextureProperty(p.getName(), p.getValue(), p.getSignature())).toList();
+        this.profile = new UserProfile(profile.getId(), name, textures);
     }
 
     public void sendToPlayer(Player player) {
-        ((CraftPlayer)player).getHandle().playerConnection.sendPacket(this.packet);
+        PlayerData data = new PlayerData(null, profile, GameMode.SURVIVAL, ping);
+        PacketEvents.getAPI().getPlayerManager().sendPacket(player, new WrapperPlayServerPlayerInfo(action, data));
     }
 }
-

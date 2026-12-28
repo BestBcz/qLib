@@ -3,45 +3,15 @@ package net.frozenorb.qlib.tab;
 import net.frozenorb.qlib.qLib;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 
-public class TabThread extends Thread {
-
-    private final Plugin commonLibs = Bukkit.getServer().getPluginManager().getPlugin("CommonLibs");
-    private final Plugin protocolLib = Bukkit.getServer().getPluginManager().getPlugin("ProtocolLib");
-
-    public TabThread() {
-        this.setName("qLib - Tab Thread");
-        this.setDaemon(true);
-    }
-
-    @Override
-    public void run() {
-
-        while(qLib.getInstance().isEnabled() && canRun()) {
-            for (Player online : qLib.getInstance().getServer().getOnlinePlayers()) {
-                try {
-                    FrozenTabHandler.updatePlayer(online);
-                }
-                catch (Exception e) {
-                    e.printStackTrace();
-                }
-            }
+public final class TabThread implements Runnable {
+    @Override public void run() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             try {
-                Thread.sleep(250L);
+                FrozenTabHandler.updatePlayer(player);
+            } catch (RuntimeException error) {
+                qLib.getInstance().getLogger().log(java.util.logging.Level.SEVERE, "Cannot update tab for " + player.getName(), error);
             }
-            catch (InterruptedException e) {
-                e.printStackTrace();
-            }
-        }
-    }
-
-    private boolean canRun() {
-        if(commonLibs == null) {
-            return protocolLib != null && protocolLib.isEnabled();
-        }else {
-            return commonLibs.isEnabled();
         }
     }
 }
-

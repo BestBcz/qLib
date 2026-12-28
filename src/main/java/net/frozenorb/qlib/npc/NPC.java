@@ -1,14 +1,18 @@
 package net.frozenorb.qlib.npc;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.*;
 import lombok.Getter;
+import net.frozenorb.qlib.util.EntityUtils;
+import net.frozenorb.qlib.tab.PlayerInfoPacketMod;
+import net.frozenorb.qlib.qLib;
 import lombok.Setter;
-import net.minecraft.server.v1_7_R4.*;
-import net.minecraft.util.com.mojang.authlib.GameProfile;
+import com.mojang.authlib.GameProfile;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.craftbukkit.v1_7_R4.CraftServer;
-import org.bukkit.craftbukkit.v1_7_R4.CraftWorld;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,16 +49,21 @@ public class NPC {
     }
 
     public void send() {
-        MinecraftServer nmsServer = ((CraftServer) Bukkit.getServer()).getServer();
-        WorldServer nmsWorld = ((CraftWorld) location.getWorld()).getHandle();
-        EntityPlayer npc = new EntityPlayer(nmsServer, nmsWorld, new GameProfile(uuid, name), new PlayerInteractManager(nmsWorld));
-        npc.setLocation(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
-        if (viewers.isEmpty()) {
-            Bukkit.getOnlinePlayers().forEach(p -> {
-                PlayerConnection connection = ((CraftPlayer) p).getHandle().playerConnection;
-                connection.sendPacket(new PacketPlayOutNamedEntitySpawn(npc));
-            });
+        if (location == null) throw new IllegalStateException("Missing NPC location");
+        int id = EntityUtils.getFakeEntityId();
+        GameProfile profile = new GameProfile(uuid, name);
+        for (var player : Bukkit.getOnlinePlayers()) {
+            if (!viewers.isEmpty() && !viewers.contains(player.getUniqueId())) continue;
+            if (player.getWorld() != location.getWorld()) continue;
+            new PlayerInfoPacketMod(name, 0, profile, 0).sendToPlayer(player);
+            PacketEvents.getAPI().getPlayerManager().sendPacket(player, new WrapperPlayServerSpawnPlayer(
+                    id, uuid, new Vector3d(location.getX(), location.getY(), location.getZ()),
+                    location.getYaw(), location.getPitch(), List.of(new EntityData<>(6, EntityDataTypes.FLOAT, 20F))));
+            Bukkit.getScheduler().runTaskLater(qLib.getInstance(), () -> {
+                if (player.isOnline() && Bukkit.getPlayer(uuid) == null) {
+                    new PlayerInfoPacketMod(name, -1, profile, 4).sendToPlayer(player);
+                }
+            }, 20L);
         }
     }
-
 }

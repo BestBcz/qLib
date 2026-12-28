@@ -1,6 +1,6 @@
 name: qLib
-version: ggbd31f
+version: ${project.version}
 author: MineHQ Development Team
 main: net.frozenorb.qlib.qLib
-softdepend: [ CommonLibs, ProtocolLib ]
-load: STARTUP
+depend: [packetevents]
+softdepend: [CommonLibs]

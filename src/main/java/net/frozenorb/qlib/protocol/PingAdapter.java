@@ -1,105 +1,79 @@
 package net.frozenorb.qlib.protocol;
 
-import com.comphenix.protocol.PacketType;
-import com.comphenix.protocol.events.PacketAdapter;
-import com.comphenix.protocol.events.PacketEvent;
-import com.google.common.collect.Maps;
-import net.frozenorb.qlib.qLib;
-import net.minecraft.server.v1_7_R4.MinecraftServer;
+import com.github.retrooper.packetevents.event.*;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import net.minecraft.server.v1_8_R3.MinecraftServer;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.beans.ConstructorProperties;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.UUID;
-
-public class PingAdapter extends PacketAdapter implements Listener {
-
-    private static final Map<UUID, PingCallback> callbacks;
-    private static final Map<UUID, Integer> ping;
-    private static final Map<UUID, Integer> lastReply;
+public class PingAdapter extends PacketListenerAbstract implements Listener {
+    private record Probe(Object session, long id, long sentAt) {}
+    private static final Map<UUID, Probe> pending = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> ping = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> lastReply = new ConcurrentHashMap<>();
 
     public PingAdapter() {
-        super(qLib.getInstance(), PacketType.Play.Server.KEEP_ALIVE, PacketType.Play.Client.KEEP_ALIVE);
+        super(PacketListenerPriority.MONITOR);
     }
 
-    public void onPacketSending(final PacketEvent event) {
-        final int id = event.getPacket().getIntegers().read(0);
-        PingAdapter.callbacks.put(event.getPlayer().getUniqueId(), new PingCallback(id) {
-            @Override
-            public void call() {
-                final int ping = (int)(System.currentTimeMillis() - this.getSendTime());
-                PingAdapter.ping.put(event.getPlayer().getUniqueId(), ping);
-                PingAdapter.lastReply.put(event.getPlayer().getUniqueId(), MinecraftServer.currentTick);
-            }
+    @Override
+    public void onPacketSend(PacketSendEvent event) {
+        if (event.isCancelled() || event.getPacketType() != PacketType.Play.Server.KEEP_ALIVE) return;
+        User user = event.getUser();
+        if (user.getUUID() != null) {
+            sent(user.getUUID(), user, new WrapperPlayServerKeepAlive(event).getId(), System.nanoTime());
+        }
+    }
+
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        if (event.isCancelled() || event.getPacketType() != PacketType.Play.Client.KEEP_ALIVE) return;
+        User user = event.getUser();
+        if (user.getUUID() != null) {
+            reply(user.getUUID(), user, new WrapperPlayClientKeepAlive(event).getId(),
+                    System.nanoTime(), MinecraftServer.currentTick);
+        }
+    }
+
+    static void sent(UUID player, Object session, long id, long now) {
+        pending.put(player, new Probe(session, id, now));
+    }
+
+    static void reply(UUID player, Object session, long id, long now, int tick) {
+        pending.computeIfPresent(player, (key, probe) -> {
+            if (probe.session != session || probe.id != id) return probe;
+            ping.put(key, (int) TimeUnit.NANOSECONDS.toMillis(now - probe.sentAt));
+            lastReply.put(key, tick);
+            return null;
         });
     }
 
-    public void onPacketReceiving(final PacketEvent event) {
-        final Iterator<Map.Entry<UUID, PingCallback>> iterator = PingAdapter.callbacks.entrySet().iterator();
-        while (iterator.hasNext()) {
-            final Map.Entry<UUID, PingCallback> entry = iterator.next();
-            if (entry.getValue().getId() == event.getPacket().getIntegers().read(0)) {
-                entry.getValue().call();
-                iterator.remove();
-                break;
-            }
-        }
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        pending.remove(id);
+        ping.remove(id);
+        lastReply.remove(id);
     }
 
-    @EventHandler
-    public void onQuit(final PlayerQuitEvent event) {
-        PingAdapter.ping.remove(event.getPlayer().getUniqueId());
-        PingAdapter.lastReply.remove(event.getPlayer().getUniqueId());
-        PingAdapter.callbacks.remove(event.getPlayer().getUniqueId());
+    public static void clear() {
+        pending.clear();
+        ping.clear();
+        lastReply.clear();
     }
 
     public static int getAveragePing() {
-        if (PingAdapter.ping.size() == 0) {
-            return 0;
-        }
-        int x = 0;
-        for (final int p : PingAdapter.ping.values()) {
-            x += p;
-        }
-        return x / PingAdapter.ping.size();
+        return (int) ping.values().stream().mapToInt(Integer::intValue).average().orElse(0);
     }
 
-    public static Map<UUID, Integer> getPing() {
-        return PingAdapter.ping;
-    }
-
-    public static Map<UUID, Integer> getLastReply() {
-        return PingAdapter.lastReply;
-    }
-
-    static {
-        callbacks = Maps.newConcurrentMap();
-        ping = Maps.newConcurrentMap();
-        lastReply = Maps.newConcurrentMap();
-    }
-
-    private abstract static class PingCallback
-    {
-        private final long sendTime;
-        private final int id;
-
-        public abstract void call();
-
-        @ConstructorProperties({ "id" })
-        public PingCallback(final int id) {
-            this.sendTime = System.currentTimeMillis();
-            this.id = id;
-        }
-
-        public long getSendTime() {
-            return this.sendTime;
-        }
-
-        public int getId() {
-            return this.id;
-        }
-    }
+    public static Map<UUID, Integer> getPing() { return ping; }
+    public static Map<UUID, Integer> getLastReply() { return lastReply; }
 }

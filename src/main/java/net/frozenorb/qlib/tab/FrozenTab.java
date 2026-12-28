@@ -2,14 +2,14 @@ package net.frozenorb.qlib.tab;
 
 import net.frozenorb.qlib.packet.ScoreboardTeamPacketMod;
 import net.frozenorb.qlib.packet.ScoreboardTextSanitizer;
-import net.minecraft.server.v1_7_R4.ChatSerializer;
-import net.minecraft.server.v1_7_R4.EntityPlayer;
-import net.minecraft.util.com.mojang.authlib.GameProfile;
+import com.github.retrooper.packetevents.PacketEvents;
+import net.minecraft.server.v1_8_R3.EntityPlayer;
+import com.mojang.authlib.GameProfile;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
-import org.spigotmc.ProtocolInjector;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerListHeaderAndFooter;
 
 import java.util.*;
 
@@ -40,7 +40,7 @@ public final class FrozenTab {
             TabLayout initialLayout = TabLayout.createEmpty(this.player);
             if (!initialLayout.is18()) {
                 for (Player n : Bukkit.getOnlinePlayers()) {
-                    this.updateTabList(n.getName(), -1, ((CraftPlayer)n).getProfile(), 4);
+                    if (player.canSee(n)) this.updateTabList(n.getDisguisedName(), -1, ((CraftPlayer)n).getPublicProfile(), 4);
                 }
             }
             for (String s : initialLayout.getTabNames()) {
@@ -64,7 +64,7 @@ public final class FrozenTab {
     }
 
     private void updateTabList(String name, int ping, GameProfile profile, int action) {
-        PlayerInfoPacketMod playerInfoPacketMod = new PlayerInfoPacketMod("$" + name, ping, profile, action);
+        PlayerInfoPacketMod playerInfoPacketMod = new PlayerInfoPacketMod(name, ping, profile, action);
         playerInfoPacketMod.sendToPlayer(this.player);
     }
 
@@ -119,8 +119,8 @@ public final class FrozenTab {
                 sendFooter = true;
             }
             if (tabLayout.is18() && (sendHeader || sendFooter)) {
-                ProtocolInjector.PacketTabHeader packet = new ProtocolInjector.PacketTabHeader(ChatSerializer.a(header), ChatSerializer.a(footer));
-                ((CraftPlayer)this.player).getHandle().playerConnection.sendPacket(packet);
+                PacketEvents.getAPI().getPlayerManager().sendPacket(player,
+                        new WrapperPlayServerPlayerListHeaderAndFooter(header, footer));
                 this.lastHeader = header;
                 this.lastFooter = footer;
             }
@@ -132,15 +132,21 @@ public final class FrozenTab {
         for (String s : this.initialLayout.getTabNames()) {
             this.updateTabList(s, -1, 4);
         }
-        EntityPlayer ePlayer = ((CraftPlayer)this.player).getHandle();
-        this.updateTabList(this.player.getName(), ePlayer.ping, ePlayer.getProfile(), 0);
-        int count = 1;
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            if (this.player == player) continue;
-            if (count > this.initialLayout.getTabNames().length - 1) break;
-            ePlayer = ((CraftPlayer)player).getHandle();
-            this.updateTabList(this.player.getName(), ePlayer.ping, ePlayer.getProfile(), 0);
-            ++count;
+        for (String name : createdTeams) {
+            new ScoreboardTeamPacketMod("$" + name, Collections.emptyList(), 1).sendToPlayer(player);
+        }
+        createdTeams.clear();
+        previousNames.clear();
+        previousPings.clear();
+        if (initialLayout.is18()) {
+            lastHeader = lastFooter = TabLayout.EMPTY_TAB_HEADERFOOTER;
+            PacketEvents.getAPI().getPlayerManager().sendPacket(player,
+                    new WrapperPlayServerPlayerListHeaderAndFooter(lastHeader, lastFooter));
+        }
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (!player.canSee(online)) continue;
+            EntityPlayer handle = ((CraftPlayer) online).getHandle();
+            this.updateTabList(online.getDisguisedName(), handle.ping, ((CraftPlayer) online).getPublicProfile(), 0);
         }
     }
 

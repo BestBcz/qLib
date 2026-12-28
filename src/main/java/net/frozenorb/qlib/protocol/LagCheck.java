@@ -2,7 +2,7 @@ package net.frozenorb.qlib.protocol;
 
 import net.frozenorb.qlib.protocol.event.ServerLaggedOutEvent;
 import net.frozenorb.qlib.util.PlayerUtils;
-import net.minecraft.util.com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableList;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;

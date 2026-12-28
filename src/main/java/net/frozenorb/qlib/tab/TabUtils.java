@@ -1,8 +1,8 @@
 package net.frozenorb.qlib.tab;
 
 import net.frozenorb.qlib.qLib;
-import net.minecraft.util.com.mojang.authlib.GameProfile;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import com.mojang.authlib.GameProfile;
+import com.github.retrooper.packetevents.PacketEvents;
 import org.bukkit.entity.Player;
 
 import java.util.Map;
@@ -14,7 +14,8 @@ public final class TabUtils {
     private static final Map<String, GameProfile> cache = new ConcurrentHashMap<>();
 
     public static boolean is18(Player player) {
-        return ((CraftPlayer)player).getHandle().playerConnection.networkManager.getVersion() > 20;
+        var version = PacketEvents.getAPI().getPlayerManager().getClientVersion(player);
+        return version == null || version.getProtocolVersion() > 5;
     }
 
     public static GameProfile getOrCreateProfile(String name, UUID id) {

@@ -7,13 +7,13 @@ import net.frozenorb.qlib.qLib;
 import net.frozenorb.qlib.util.Callback;
 import net.frozenorb.qlib.util.UUIDUtils;
 import org.bukkit.command.CommandSender;
-import net.minecraft.server.v1_7_R4.EntityPlayer;
-import net.minecraft.server.v1_7_R4.MinecraftServer;
-import net.minecraft.server.v1_7_R4.PlayerInteractManager;
-import net.minecraft.util.com.mojang.authlib.GameProfile;
+import net.minecraft.server.v1_8_R3.EntityPlayer;
+import net.minecraft.server.v1_8_R3.MinecraftServer;
+import net.minecraft.server.v1_8_R3.PlayerInteractManager;
+import com.mojang.authlib.GameProfile;
 import org.bukkit.Bukkit;
-import org.bukkit.craftbukkit.v1_7_R4.CraftServer;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import org.bukkit.craftbukkit.v1_8_R3.CraftServer;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 
@@ -107,24 +107,14 @@ public class OfflinePlayerWrapper {
 
 
     public Player playerCheck(CommandSender sender, String value) {
-        Player player = Bukkit.getServer().getPlayer(value);
-        if(player == null) {
-            return null;
-        }
-
-        if(!(sender instanceof Player)) return player;
-
-        if(sender instanceof Player && !FrozenVisibilityHandler.treatAsOnline(player, (Player)sender)) {
-            return null;
-        }
-
-        if(player.isDisguised()) {
-            if(sender == player || sender.hasPermission("basic.staff")) {
-                return player;
-            }
-            if(!player.getDisguisedName().toLowerCase().startsWith(value.toLowerCase())) return null;
-        }
-
+        Player player = Bukkit.getPlayerExactByDisguise(value);
+        if (player == null) player = Bukkit.getPlayerExact(value);
+        if (player == null) player = Bukkit.getPlayerByDisguise(value);
+        if (player == null) player = Bukkit.getPlayer(value);
+        if (player == null || !(sender instanceof Player viewer)) return player;
+        if (!FrozenVisibilityHandler.treatAsOnline(player, viewer)) return null;
+        if (player.isDisguised() && viewer != player && !viewer.hasPermission("basic.staff")
+                && !org.bukkit.util.StringUtil.startsWithIgnoreCase(player.getDisguisedName(), value)) return null;
         return player;
     }
 

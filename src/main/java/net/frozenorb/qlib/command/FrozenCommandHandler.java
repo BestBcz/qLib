@@ -154,9 +154,6 @@ public final class FrozenCommandHandler {
         FrozenCommandMap newCommandMap = new FrozenCommandMap(Bukkit.getServer());
         Field knownCommandsField = SimpleCommandMap.class.getDeclaredField("knownCommands");
         knownCommandsField.setAccessible(true);
-        Field modifiersField = Field.class.getDeclaredField("modifiers");
-        modifiersField.setAccessible(true);
-        modifiersField.setInt(knownCommandsField, knownCommandsField.getModifiers() & -17);
         knownCommandsField.set(newCommandMap, knownCommandsField.get(oldCommandMap));
         commandMapField.set(Bukkit.getServer(), newCommandMap);
     }

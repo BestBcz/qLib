@@ -1,103 +1,33 @@
 package net.frozenorb.qlib.tab;
 
-import java.lang.reflect.*;
-import com.comphenix.protocol.*;
-import net.minecraft.server.v1_7_R4.*;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
-import org.bukkit.entity.Player;
+import com.github.retrooper.packetevents.event.PacketListenerAbstract;
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
+import java.util.UUID;
 import net.frozenorb.qlib.qLib;
-import org.bukkit.*;
-import net.minecraft.util.com.mojang.authlib.*;
-import com.comphenix.protocol.events.*;
+import org.bukkit.Bukkit;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
+import org.bukkit.entity.Player;
 
-import java.util.*;
-
-public class TabAdapter extends PacketAdapter {
-
-    private static Field playerField;
-    private static Field namedEntitySpawnField;
-
-    public TabAdapter() {
-        super(qLib.getInstance(), PacketType.Play.Server.PLAYER_INFO, PacketType.Play.Server.NAMED_ENTITY_SPAWN);
-    }
-
-    public void onPacketSending(PacketEvent event) {
-        if (FrozenTabHandler.getLayoutProvider() == null || !this.shouldForbid(event.getPlayer())) {
-            return;
-        }
-        if (event.getPacketType() == PacketType.Play.Server.PLAYER_INFO) {
-            PacketContainer packetContainer = event.getPacket();
-            String name = packetContainer.getStrings().read(0);
-            boolean isOurs = packetContainer.getStrings().read(0).startsWith("$");
-            int action = packetContainer.getIntegers().read(1);
-            if (!isOurs) {
-                if (action != 4 && this.shouldCancel(event.getPlayer(), event.getPacket())) {
-                    //event.setCancelled(true);
-                }
+public final class TabAdapter extends PacketListenerAbstract {
+    @Override
+    public void onPacketSend(PacketSendEvent event) {
+        if (event.isCancelled() || event.getPacketType() != PacketType.Play.Server.SPAWN_PLAYER) return;
+        Player viewer = event.getPlayer();
+        if (viewer == null) return;
+        WrapperPlayServerSpawnPlayer spawn = new WrapperPlayServerSpawnPlayer(event);
+        UUID id = spawn.getUUID();
+        int entity = spawn.getEntityId();
+        // Preserve the real profile through spawn. Never remove profiles belonging to fake entities.
+        Bukkit.getScheduler().runTask(qLib.getInstance(), () -> {
+            if (!viewer.isOnline() || FrozenTabHandler.getLayoutProvider() == null) return;
+            FrozenTab tab = FrozenTabHandler.getTabs().get(viewer.getUniqueId());
+            if (tab == null || !tab.isInitiated() || Bukkit.getPluginManager().getPlugin("UHC") != null) return;
+            Player target = Bukkit.getPlayer(id);
+            if (target instanceof CraftPlayer craft && target.getEntityId() == entity && viewer.canSee(target)) {
+                new PlayerInfoPacketMod(target.getDisguisedName(), -1, craft.getPublicProfile(), 4).sendToPlayer(viewer);
             }
-            else {
-                packetContainer.getStrings().write(0, name.replace("$", ""));
-            }
-        }
-        else if (event.getPacketType() == PacketType.Play.Server.NAMED_ENTITY_SPAWN && TabUtils.is18(event.getPlayer()) && Bukkit.getPluginManager().getPlugin("UHC") == null) {
-            PacketPlayOutNamedEntitySpawn packet = (PacketPlayOutNamedEntitySpawn)event.getPacket().getHandle();
-            GameProfile gameProfile;
-            try {
-                gameProfile = (GameProfile)TabAdapter.namedEntitySpawnField.get(packet);
-            }
-            catch (Exception e) {
-                e.printStackTrace();
-                return;
-            }
-            final Player[] bukkitPlayer = new Player[1];
-            Bukkit.getScheduler().runTask(qLib.getInstance(), () -> {
-                bukkitPlayer[0] = Bukkit.getPlayer(gameProfile.getId());
-                if (bukkitPlayer[0] != null) {
-                    ((CraftPlayer)event.getPlayer()).getHandle().playerConnection.sendPacket(PacketPlayOutPlayerInfo.removePlayer(((CraftPlayer) bukkitPlayer[0]).getHandle()));
-                }
-            });
-        }
-    }
-
-    private boolean shouldCancel(Player player, PacketContainer packetContainer) {
-        if (!TabUtils.is18(player)) {
-            return true;
-        }
-        PacketPlayOutPlayerInfo playerInfoPacket = (PacketPlayOutPlayerInfo)packetContainer.getHandle();
-        EntityPlayer recipient = ((CraftPlayer)player).getHandle();
-        UUID tabPacketPlayer;
-        try {
-            tabPacketPlayer = ((GameProfile)TabAdapter.playerField.get(playerInfoPacket)).getId();
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-            return false;
-        }
-        Player bukkitPlayer = Bukkit.getPlayer(tabPacketPlayer);
-        if (bukkitPlayer == null) {
-            return true;
-        }
-        EntityTrackerEntry trackerEntry = (EntityTrackerEntry)((WorldServer)((CraftPlayer)bukkitPlayer).getHandle().getWorld()).getTracker().trackedEntities.get(bukkitPlayer.getEntityId());
-        return trackerEntry == null || !trackerEntry.trackedPlayers.contains(recipient);
-    }
-
-    private boolean shouldForbid(Player player) {
-        FrozenTab playerTab = FrozenTabHandler.getTabs().get(player.getUniqueId());
-        return playerTab != null && playerTab.isInitiated();
-    }
-
-    static {
-        try {
-            (TabAdapter.playerField = PacketPlayOutPlayerInfo.class.getDeclaredField("player")).setAccessible(true);
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-        }
-        try {
-            (TabAdapter.namedEntitySpawnField = PacketPlayOutNamedEntitySpawn.class.getDeclaredField("b")).setAccessible(true);
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-        }
+        });
     }
 }

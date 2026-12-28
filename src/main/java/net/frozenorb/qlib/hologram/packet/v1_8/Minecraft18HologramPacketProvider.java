@@ -1,13 +1,13 @@
 package net.frozenorb.qlib.hologram.packet.v1_8;
 
-import com.comphenix.protocol.PacketType;
-import com.comphenix.protocol.events.PacketContainer;
-import com.comphenix.protocol.reflect.StructureModifier;
-import com.comphenix.protocol.wrappers.WrappedDataWatcher;
-import java.util.Arrays;
-import java.util.Collections;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.*;
 import java.util.List;
-
+import java.util.UUID;
 import net.frozenorb.qlib.hologram.construct.HologramLine;
 import net.frozenorb.qlib.hologram.packet.HologramPacket;
 import net.frozenorb.qlib.hologram.packet.HologramPacketProvider;
@@ -15,39 +15,20 @@ import org.bukkit.ChatColor;
 import org.bukkit.Location;
 
 public class Minecraft18HologramPacketProvider implements HologramPacketProvider {
+    @Override
+    public HologramPacket getPacketsFor(Location location, HologramLine line) {
+        int id = line.getSkullId();
+        Vector3d position = new Vector3d(location.getX(), location.getY() - 2, location.getZ());
+        // Always emit native 1.8 metadata. ViaRewind owns the legacy display entities.
+        var spawn = new WrapperPlayServerSpawnLivingEntity(id, UUID.randomUUID(), EntityTypes.ARMOR_STAND,
+                position, 0, 0, 0, new Vector3d(0, 0, 0), metadata(line));
+        return new HologramPacket(List.of(spawn), List.of(id));
+    }
 
-	public HologramPacket getPacketsFor(Location location, HologramLine line) {
-
-		final List<PacketContainer> packets = Collections.singletonList(this.createArmorStandPacket(line.getSkullId(),line.getText(),location));
-
-		return new HologramPacket(packets,Arrays.asList(line.getSkullId(),-1337));
-	}
-
-	protected PacketContainer createArmorStandPacket(int witherSkullId, String text, Location location) {
-
-		final PacketContainer displayPacket = new PacketContainer(PacketType.Play.Server.SPAWN_ENTITY_LIVING);
-		final StructureModifier<Integer> ints = displayPacket.getIntegers();
-
-		ints.write(0,witherSkullId);
-		ints.write(1,30);
-		ints.write(2,(int)(location.getX()*32.0D));
-		ints.write(3,(int)((location.getY()-2.0D)*32.0D));
-		ints.write(4,(int)(location.getZ()*32.0D));
-
-		final WrappedDataWatcher watcher = new WrappedDataWatcher();
-
-		watcher.setObject(0,(byte)32);
-		watcher.setObject(2, ChatColor.translateAlternateColorCodes('&', text));
-
-		if (text.equalsIgnoreCase("blank")) {
-			watcher.setObject(3,(byte)0);
-		} else {
-			watcher.setObject(3,(byte)1);
-		}
-
-		displayPacket.getDataWatcherModifier().write(0, watcher);
-
-		return displayPacket;
-	}
-
+    public static List<EntityData<?>> metadata(HologramLine line) {
+        String text = ChatColor.translateAlternateColorCodes('&', line.getText());
+        return List.of(new EntityData<>(0, EntityDataTypes.BYTE, (byte) 32),
+                new EntityData<>(2, EntityDataTypes.STRING, text),
+                new EntityData<>(3, EntityDataTypes.BYTE, (byte) ("blank".equalsIgnoreCase(text) ? 0 : 1)));
+    }
 }

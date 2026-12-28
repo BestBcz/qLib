@@ -5,7 +5,6 @@ import com.google.common.primitives.Ints;
 import net.frozenorb.qlib.qLib;
 import net.frozenorb.qlib.packet.ScoreboardTeamPacketMod;
 import net.frozenorb.qlib.packet.ScoreboardTextSanitizer;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
 import java.util.*;
@@ -39,7 +38,7 @@ public class FrozenNametagHandler {
         FrozenNametagHandler.initiated = true;
         FrozenNametagHandler.nametagRestrictionEnabled = qLib.getInstance().getConfig().getBoolean("NametagPacketRestriction.Enabled", false);
         FrozenNametagHandler.nametagRestrictBypass = qLib.getInstance().getConfig().getString("NametagPacketRestriction.BypassPrefix").replace("&", "§");
-        new NametagThread().start();
+        new NametagThread().run();
         qLib.getInstance().getServer().getPluginManager().registerEvents(new NametagListener(), qLib.getInstance());
         registerProvider(new NametagProvider.DefaultNametagProvider());
     }
@@ -115,16 +114,8 @@ public class FrozenNametagHandler {
         }
         if (provided == null) return;
 
-        if (!(refreshFor instanceof CraftPlayer)) {
-            return;
-        }
-        net.minecraft.server.v1_7_R4.EntityPlayer refreshHandle = ((CraftPlayer) refreshFor).getHandle();
-        if (refreshHandle == null || refreshHandle.playerConnection == null || refreshHandle.playerConnection.networkManager == null) {
-            return;
-        }
-
-        int version = refreshHandle.playerConnection.networkManager.getVersion();
-        if (version > 5 && nametagRestrictionEnabled) {
+        if (!refreshFor.isOnline()) return;
+        if (nametagRestrictionEnabled && net.frozenorb.qlib.tab.TabUtils.is18(refreshFor)) {
             String prefix = provided.getPrefix();
 
             if (prefix != null && !prefix.equalsIgnoreCase(nametagRestrictBypass)) {
@@ -134,7 +125,7 @@ public class FrozenNametagHandler {
 
         Map<UUID, NametagInfo> infoMap = teamMap.computeIfAbsent(refreshFor.getUniqueId(), id -> new ConcurrentHashMap<>());
 
-        new ScoreboardTeamPacketMod(provided.getName(), Collections.singletonList(toRefresh.getName()), 3).sendToPlayer(refreshFor);
+        new ScoreboardTeamPacketMod(provided.getName(), Collections.singletonList(toRefresh.getDisguisedName()), 3).sendToPlayer(refreshFor);
 
         infoMap.put(toRefresh.getUniqueId(), provided);
     }

@@ -14,7 +14,7 @@ implements Listener {
         new BukkitRunnable(){
 
             public void run() {
-                FrozenTabHandler.addPlayer(event.getPlayer());
+                if (event.getPlayer().isOnline()) FrozenTabHandler.addPlayer(event.getPlayer());
             }
         }.runTaskLater(qLib.getInstance(), 5);
     }

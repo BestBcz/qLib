@@ -3,30 +3,17 @@ package net.frozenorb.qlib.scoreboard;
 import net.frozenorb.qlib.qLib;
 import org.bukkit.entity.Player;
 
-public final class ScoreboardThread extends Thread {
+public final class ScoreboardThread implements Runnable {
 
-    public ScoreboardThread() {
-        super("qLib - Scoreboard Thread");
-        this.setDaemon(true);
-    }
-
-    @Override
-    public void run() {
-        while (true) {
-            for (final Player online : qLib.getInstance().getServer().getOnlinePlayers()) {
-                try {
-                    FrozenScoreboardHandler.updateScoreboard(online);
-                }
-                catch (Exception e) {
-                    e.printStackTrace();
-                }
-            }
+    @Override public void run() {
+        for (Player online : qLib.getInstance().getServer().getOnlinePlayers()) {
             try {
-                Thread.sleep(FrozenScoreboardHandler.getUpdateInterval() * 50L);
-            }
-            catch (InterruptedException e2) {
-                e2.printStackTrace();
+                FrozenScoreboardHandler.updateScoreboard(online);
+            } catch (RuntimeException e) {
+                qLib.getInstance().getLogger().log(java.util.logging.Level.SEVERE, "Scoreboard update failed", e);
             }
         }
+        org.bukkit.Bukkit.getScheduler().runTaskLater(qLib.getInstance(), this,
+                Math.max(1, FrozenScoreboardHandler.getUpdateInterval()));
     }
 }

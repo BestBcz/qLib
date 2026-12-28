@@ -3,26 +3,27 @@ package net.frozenorb.qlib.util;
 import net.frozenorb.qlib.protocol.InventoryAdapter;
 import net.frozenorb.qlib.protocol.PingAdapter;
 import net.frozenorb.qlib.qLib;
-import net.minecraft.server.v1_7_R4.*;
+import net.minecraft.server.v1_8_R3.*;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.potion.PotionEffect;
 
-import java.lang.reflect.Field;
-import java.util.HashSet;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.*;
+import java.util.List;
+import org.bukkit.Location;
 
 public final class PlayerUtils {
 
-    private static Field STATUS_PACKET_ID_FIELD;
-    private static Field STATUS_PACKET_STATUS_FIELD;
-    private static Field SPAWN_PACKET_ID_FIELD;
-
     public static boolean is18(Player player) {
-        return ((CraftPlayer)player).getHandle().playerConnection.networkManager.getVersion() > 20;
+        return net.frozenorb.qlib.tab.TabUtils.is18(player);
     }
 
     private PlayerUtils() {
@@ -84,64 +85,23 @@ public final class PlayerUtils {
     }
 
     public static void animateDeath(Player player) {
-        int entityId = EntityUtils.getFakeEntityId();
-        PacketPlayOutNamedEntitySpawn spawnPacket = new PacketPlayOutNamedEntitySpawn(((CraftPlayer)player).getHandle());
-        PacketPlayOutEntityStatus statusPacket = new PacketPlayOutEntityStatus();
-        try {
-            SPAWN_PACKET_ID_FIELD.set(spawnPacket, entityId);
-            STATUS_PACKET_ID_FIELD.set(statusPacket, entityId);
-            STATUS_PACKET_STATUS_FIELD.set(statusPacket, (byte)3);
-            int radius = MinecraftServer.getServer().getPlayerList().d();
-            HashSet<Player> sentTo = new HashSet<>();
-            for (Entity entity : player.getNearbyEntities(radius, radius, radius)) {
-                Player watcher;
-                if (!(entity instanceof Player) || (watcher = (Player)entity).getUniqueId().equals(player.getUniqueId())) continue;
-                ((CraftPlayer)watcher).getHandle().playerConnection.sendPacket(spawnPacket);
-                ((CraftPlayer)watcher).getHandle().playerConnection.sendPacket(statusPacket);
-                sentTo.add(watcher);
-            }
-            Bukkit.getScheduler().runTaskLater(qLib.getInstance(), () -> {
-                for (Player watcher : sentTo) {
-                    ((CraftPlayer)watcher).getHandle().playerConnection.sendPacket(new PacketPlayOutEntityDestroy(entityId));
-                }
-            }, 40L);
-        }
-        catch (Exception e) {
-            e.printStackTrace();
+        int radius = Bukkit.getViewDistance() * 16;
+        for (Entity entity : player.getNearbyEntities(radius, radius, radius)) {
+            if (entity instanceof Player watcher && watcher != player && watcher.canSee(player)) animateDeath(player, watcher);
         }
     }
 
     public static void animateDeath(Player player, Player watcher) {
-
-        int entityId = EntityUtils.getFakeEntityId();
-        PacketPlayOutNamedEntitySpawn spawnPacket = new PacketPlayOutNamedEntitySpawn(((CraftPlayer)player).getHandle());
-        PacketPlayOutEntityStatus statusPacket = new PacketPlayOutEntityStatus();
-        try {
-            SPAWN_PACKET_ID_FIELD.set(spawnPacket, entityId);
-            STATUS_PACKET_ID_FIELD.set(statusPacket, entityId);
-            STATUS_PACKET_STATUS_FIELD.set(statusPacket, (byte)3);
-            ((CraftPlayer)watcher).getHandle().playerConnection.sendPacket(spawnPacket);
-            ((CraftPlayer)watcher).getHandle().playerConnection.sendPacket(statusPacket);
-
-            Bukkit.getScheduler().runTaskLater(qLib.getInstance(), () -> ((CraftPlayer)watcher).getHandle().playerConnection.sendPacket(new PacketPlayOutEntityDestroy(entityId)), 40L);
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    static {
-        try {
-            STATUS_PACKET_ID_FIELD = PacketPlayOutEntityStatus.class.getDeclaredField("a");
-            STATUS_PACKET_ID_FIELD.setAccessible(true);
-            STATUS_PACKET_STATUS_FIELD = PacketPlayOutEntityStatus.class.getDeclaredField("b");
-            STATUS_PACKET_STATUS_FIELD.setAccessible(true);
-            SPAWN_PACKET_ID_FIELD = PacketPlayOutNamedEntitySpawn.class.getDeclaredField("a");
-            SPAWN_PACKET_ID_FIELD.setAccessible(true);
-        }
-        catch (NoSuchFieldException e) {
-            e.printStackTrace();
-        }
+        int id = EntityUtils.getFakeEntityId();
+        Location loc = player.getLocation();
+        var manager = PacketEvents.getAPI().getPlayerManager();
+        var spawn = new WrapperPlayServerSpawnPlayer(id, player.getUniqueId(),
+                new Vector3d(loc.getX(), loc.getY(), loc.getZ()), loc.getYaw(), loc.getPitch(),
+                List.of(new EntityData<>(6, EntityDataTypes.FLOAT, 0F)));
+        manager.sendPacket(watcher, spawn);
+        manager.sendPacket(watcher, new WrapperPlayServerEntityStatus(id, 3));
+        Bukkit.getScheduler().runTaskLater(qLib.getInstance(), () -> {
+            if (watcher.isOnline()) manager.sendPacket(watcher, new WrapperPlayServerDestroyEntities(id));
+        }, 40L);
     }
 }
-

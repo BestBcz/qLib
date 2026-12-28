@@ -1,12 +1,12 @@
 package net.frozenorb.qlib.tab;
 
 import com.google.common.base.Preconditions;
-import net.minecraft.util.com.google.gson.JsonArray;
-import net.minecraft.util.com.google.gson.JsonParser;
-import net.minecraft.util.com.mojang.authlib.GameProfile;
-import net.minecraft.util.com.mojang.authlib.minecraft.MinecraftSessionService;
-import net.minecraft.util.com.mojang.authlib.properties.PropertyMap;
-import net.minecraft.util.com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.minecraft.MinecraftSessionService;
+import com.mojang.authlib.properties.PropertyMap;
+import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import net.frozenorb.qlib.qLib;
@@ -32,7 +32,7 @@ public class FrozenTabHandler {
         Preconditions.checkState((!initiated));
         initiated = true;
         FrozenTabHandler.getDefaultPropertyMap();
-        new TabThread().start();
+        Bukkit.getScheduler().runTaskTimer(qLib.getInstance(), new TabThread(), 1L, 5L);
         qLib.getInstance().getServer().getPluginManager().registerEvents(new TabListener(), qLib.getInstance());
     }
 
@@ -55,6 +55,7 @@ public class FrozenTabHandler {
     }
 
     private static PropertyMap fetchSkin() {
+        if (qLib.testing) return new PropertyMap();
         String propertyMap = qLib.getInstance().runBackboneRedisCommand(redis -> redis.get("propertyMap"));
         if (propertyMap != null && !propertyMap.isEmpty()) {
             Bukkit.getLogger().info("Using cached PropertyMap for skin...");

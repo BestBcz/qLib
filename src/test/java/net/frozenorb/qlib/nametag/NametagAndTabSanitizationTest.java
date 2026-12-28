@@ -3,9 +3,6 @@ package net.frozenorb.qlib.nametag;
 import net.frozenorb.qlib.packet.ScoreboardTeamPacketMod;
 import net.frozenorb.qlib.packet.ScoreboardTextSanitizer;
 import net.frozenorb.qlib.tab.FrozenTab;
-import net.minecraft.server.v1_7_R4.PacketDataSerializer;
-import net.minecraft.server.v1_7_R4.PacketPlayOutScoreboardTeam;
-import net.minecraft.util.io.netty.buffer.Unpooled;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
@@ -23,7 +20,7 @@ import static org.junit.Assert.*;
 public class NametagAndTabSanitizationTest {
 
     @Test
-    public void scoreboardTeamPacketModClampsOversizedFieldsAndRoundTrips17Wire() throws Exception {
+    public void scoreboardTeamPacketModClampsOversizedFieldsBeforePacketEncoding() throws Exception {
         ScoreboardTeamPacketMod mod = new ScoreboardTeamPacketMod(
                 "oversized_team_name_12345",
                 "\u00a77[\u00a78Parkour\u00a77]\u00a74\u00a7l",
@@ -31,20 +28,11 @@ public class NametagAndTabSanitizationTest {
                 Collections.singletonList("entry_name_exceeding_forty_characters_1234567890"),
                 0);
 
-        Field packetField = ScoreboardTeamPacketMod.class.getDeclaredField("packet");
-        packetField.setAccessible(true);
-        PacketPlayOutScoreboardTeam packet = (PacketPlayOutScoreboardTeam) packetField.get(mod);
-
-        PacketDataSerializer out = new PacketDataSerializer(Unpooled.buffer(), 5);
-        packet.b(out);
-        PacketPlayOutScoreboardTeam decoded = new PacketPlayOutScoreboardTeam();
-        decoded.a(new PacketDataSerializer(out.duplicate(), 5));
-
-        String decodedName = (String) nmsField("a").get(decoded);
-        String decodedPrefix = (String) nmsField("c").get(decoded);
-        String decodedSuffix = (String) nmsField("d").get(decoded);
+        String decodedName = (String) teamField(mod, "name");
+        String decodedPrefix = (String) teamField(mod, "prefix");
+        String decodedSuffix = (String) teamField(mod, "suffix");
         @SuppressWarnings("unchecked")
-        List<String> decodedEntries = new ArrayList<>((java.util.Collection<String>) nmsField("e").get(decoded));
+        List<String> decodedEntries = (List<String>) teamField(mod, "members");
 
         assertTrue(decodedName.length() <= 16);
         assertTrue(decodedPrefix.length() <= 16);
@@ -124,9 +112,9 @@ public class NametagAndTabSanitizationTest {
         assertEquals("123456789012345", ScoreboardTextSanitizer.clamp("123456789012345\uD83D\uDD25", 16));
     }
 
-    private static Field nmsField(String name) throws NoSuchFieldException {
-        Field field = PacketPlayOutScoreboardTeam.class.getDeclaredField(name);
+    private static Object teamField(ScoreboardTeamPacketMod team, String name) throws ReflectiveOperationException {
+        Field field = ScoreboardTeamPacketMod.class.getDeclaredField(name);
         field.setAccessible(true);
-        return field;
+        return field.get(team);
     }
 }

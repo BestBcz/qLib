@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.Map;
 
 import net.frozenorb.qlib.qLib;
-import net.minecraft.util.org.apache.commons.io.IOUtils;
-import net.minecraft.util.org.apache.commons.lang3.text.WordUtils;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import org.apache.commons.lang3.text.WordUtils;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
-import org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack;
+import org.bukkit.craftbukkit.v1_8_R3.inventory.CraftItemStack;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -81,8 +83,9 @@ public class ItemUtils {
     }
 
     private static List<String> readLines() {
-        try {
-            return IOUtils.readLines((InputStream) qLib.class.getClassLoader().getResourceAsStream("items.csv"));
+        try (InputStream in = qLib.class.getClassLoader().getResourceAsStream("items.csv");
+             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            return reader.lines().toList();
         }
         catch (IOException e) {
             e.printStackTrace();

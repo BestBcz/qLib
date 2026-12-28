@@ -1,28 +1,17 @@
 package net.frozenorb.qlib.hologram.type;
 
 
-import com.comphenix.protocol.PacketType;
-import com.comphenix.protocol.ProtocolLibrary;
-import com.comphenix.protocol.events.PacketContainer;
-import com.comphenix.protocol.wrappers.WrappedDataWatcher;
-import com.comphenix.protocol.wrappers.WrappedWatchableObject;
-import com.google.common.collect.Iterators;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import lombok.Getter;
+import net.frozenorb.qlib.hologram.packet.v1_8.Minecraft18HologramPacketProvider;
 import net.frozenorb.qlib.hologram.builder.HologramBuilder;
 import net.frozenorb.qlib.hologram.construct.Hologram;
 import net.frozenorb.qlib.hologram.construct.HologramLine;
-import net.frozenorb.qlib.hologram.packet.HologramPacket;
-import net.frozenorb.qlib.hologram.packet.HologramPacketProvider;
-import net.frozenorb.qlib.hologram.packet.v1_7.Minecraft17HologramPacketProvider;
-import net.frozenorb.qlib.hologram.packet.v1_8.Minecraft18HologramPacketProvider;
 import net.frozenorb.qlib.qLib;
-import net.frozenorb.qlib.util.Pair;
-import net.frozenorb.qlib.util.PlayerUtils;
-import net.minecraft.server.v1_7_R4.PacketPlayOutEntityDestroy;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Location;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
 import java.util.*;
@@ -30,250 +19,177 @@ import java.util.stream.Collectors;
 
 public class BaseHologram implements Hologram {
 
-	@Getter private Location location;
-	@Getter private Collection<UUID> viewers;
+    @Getter private Location location;
+    @Getter private Collection<UUID> viewers;
 
-	@Getter private final Set<UUID> currentWatchers = new HashSet<>();
+    @Getter private final Set<UUID> currentWatchers = new HashSet<>();
 
-	private List<HologramLine> lines = new ArrayList<>();
-	private List<HologramLine> lastLines = new ArrayList<>();
+    private List<HologramLine> lines = new ArrayList<>();
+    private static final Minecraft18HologramPacketProvider PACKETS = new Minecraft18HologramPacketProvider();
+    private final Map<UUID, int[]> sent = new HashMap<>();
 
-	public BaseHologram(HologramBuilder builder) {
+    public BaseHologram(HologramBuilder builder) {
 
-		if (builder.getLocation() == null) {
-			throw new IllegalArgumentException("Please provide a location for the hologram using HologramBuilder#at(Location)");
-		}
+        if (builder.getLocation() == null) {
+            throw new IllegalArgumentException("Please provide a location for the hologram using HologramBuilder#at(Location)");
+        }
 
-		this.viewers = builder.getViewers();
-		this.location = builder.getLocation();
+        this.viewers = builder.getViewers() == null ? null : new HashSet<>(builder.getViewers());
+        this.location = builder.getLocation();
 
-		builder.getLines().forEach(line -> this.lines.add(new HologramLine(line)));
+        builder.getLines().forEach(line -> this.lines.add(new HologramLine(line)));
 
-	}
+    }
 
-	public void send() {
-		Collection<UUID> viewers = this.viewers;
+    public void send() {
+        Collection<UUID> viewers = this.viewers;
 
-		if (viewers == null) {
-			viewers = Bukkit.getServer().getOnlinePlayers().stream().map(Player::getUniqueId).collect(Collectors.toList());
-		}
+        if (viewers == null) {
+            viewers = Bukkit.getServer().getOnlinePlayers().stream().map(Player::getUniqueId).collect(Collectors.toList());
+        }
 
-		viewers.stream().filter(viewer -> Bukkit.getServer().getPlayer(viewer) != null).map(Bukkit.getServer()::getPlayer).forEach(this::show);
-	}
+        viewers.stream().filter(viewer -> Bukkit.getServer().getPlayer(viewer) != null).map(Bukkit.getServer()::getPlayer).forEach(this::show);
+    }
 
 
-	public void destroy() {
-		Collection<UUID> viewers = this.viewers;
+    public void destroy() {
+        for (UUID id : new HashSet<>(currentWatchers)) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) destroy0(player);
+            else forget(id);
+        }
+    }
 
-		if (viewers == null) {
-			viewers = qLib.getInstance().getServer().getOnlinePlayers().stream().map(Player::getUniqueId).collect(Collectors.toList());
-		}
+    @Override
+    public void delete() {
+        this.destroy();
+    }
 
-		viewers.stream().filter(viewer -> qLib.getInstance().getServer().getPlayer(viewer) != null).map(qLib.getInstance().getServer()::getPlayer).forEach(this::destroy0);
+    @Override
+    public void move(Location location) {
+        for (UUID id : new HashSet<>(currentWatchers)) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) destroy0(player);
+            else forget(id);
+        }
+        this.location = location;
+        this.update();
+    }
 
-		if (this.viewers != null) {
-			this.viewers.clear();
-		}
 
-	}
+    public void addLines(String... lines) {
 
-	@Override
-	public void delete() {
-		this.destroy();
-	}
+        for (String line : lines) {
+            this.lines.add(new HologramLine(line));
+        }
 
-	@Override
-	public void move(Location location) {
-		this.location = location;
-		this.update();
-	}
+        this.update();
+    }
 
+    @Override
+    public void removeLine(int paramVarArgs) {
+        this.lines.remove(paramVarArgs);
 
-	public void addLines(String... lines) {
+        this.update();
+    }
 
-		for (String line : lines) {
-			this.lines.add(new HologramLine(line));
-		}
 
-		this.update();
-	}
+    public void setLine(int index, String line) {
 
-	@Override
-	public void removeLine(int paramVarArgs) {
-		this.lines.remove(paramVarArgs);
+        if (index > this.lines.size() - 1) {
+            this.lines.add(new HologramLine(line));
+        } else if (this.lines.get(index) != null) {
+            this.lines.get(index).setText(line);
+        } else {
+            this.lines.set(index, new HologramLine(line));
+        }
 
-		this.update();
-	}
+        this.update();
+    }
 
 
-	public void setLine(int index, String line) {
+    public void setLines(Collection<String> lines) {
+        Collection<UUID> viewers = this.viewers;
 
-		if (index > this.lines.size() - 1) {
-			this.lines.add(new HologramLine(line));
-		} else if (this.lines.get(index) != null) {
-			this.lines.get(index).setText(line);
-		} else {
-			this.lines.set(index, new HologramLine(line));
-		}
+        if (viewers == null) {
+            viewers = qLib.getInstance().getServer().getOnlinePlayers().stream().map(Player::getUniqueId).collect(Collectors.toList());
+        }
 
-		this.update();
-	}
+        viewers.stream().filter(viewer -> qLib.getInstance().getServer().getPlayer(viewer) != null).map(qLib.getInstance().getServer()::getPlayer).forEach(this::destroy0);
 
+        this.lines.clear();
 
-	public void setLines(Collection<String> lines) {
-		Collection<UUID> viewers = this.viewers;
-
-		if (viewers == null) {
-			viewers = qLib.getInstance().getServer().getOnlinePlayers().stream().map(Player::getUniqueId).collect(Collectors.toList());
-		}
-
-		viewers.stream().filter(viewer -> qLib.getInstance().getServer().getPlayer(viewer) != null).map(qLib.getInstance().getServer()::getPlayer).forEach(this::destroy0);
-
-		this.lines.clear();
-
-		lines.forEach(line -> this.lines.add(new HologramLine(line)));
-
-		this.update();
-	}
-
-
-	public List<String> getLines() {
-
-		List<String> lines = new ArrayList<>();
-
-		for (HologramLine line : this.lines) {
-			lines.add(line.getText());
-		}
-
-		return lines;
-	}
-
-	public List<HologramLine> getRawLines() {
-		return this.lines;
-	}
-
-	public void show(Player player) {
-
-		if (!player.getLocation().getWorld().equals(this.location.getWorld())) {
-			return;
-		}
-
-		final Location first = this.location.clone().add(0.0D, this.lines.size() * 0.23D, 0.0D);
-
-		for (HologramLine line : this.lines) {
-			this.showLine(player, first.clone(), line);
-			first.subtract(0.0D, 0.23D, 0.0D);
-		}
-
-		this.currentWatchers.add(player.getUniqueId());
-	}
-
-	private Pair<Integer, Integer> showLine(Player player, Location loc, HologramLine line) {
-
-		final HologramPacketProvider packetProvider = getPacketProviderForPlayer(player);
-		final HologramPacket hologramPacket = packetProvider.getPacketsFor(loc,line);
-
-		if (hologramPacket != null) {
-			hologramPacket.sendToPlayer(player);
-			return new Pair<>(hologramPacket.getEntityIds().get(0),hologramPacket.getEntityIds().get(1));
-		}
-
-		return null;
-	}
-
-
-	public void destroy0(Player player) {
-
-		final List<Integer> ints = new ArrayList<>();
-
-		for (HologramLine line : this.lines) {
-
-			if (line.getHorseId() == -1337) {
-				ints.add(line.getSkullId());
-				continue;
-			}
-
-			ints.add(line.getSkullId());
-			ints.add(line.getHorseId());
-		}
-
-		final PacketPlayOutEntityDestroy packet = new PacketPlayOutEntityDestroy(convertIntegers(ints));
-
-		(((CraftPlayer) player).getHandle()).playerConnection.sendPacket(packet);
-
-		this.currentWatchers.remove(player.getUniqueId());
-	}
-
-	private int[] convertIntegers(List<Integer> integers) {
-
-		final int[] toReturn = new int[integers.size()];
-
-		for (int i = 0; i < toReturn.length; i++) {
-			toReturn[i] = integers.get(i);
-		}
-
-		return toReturn;
-	}
-
-	public void update() {
-
-		Collection<UUID> viewers = this.viewers;
-
-		if (viewers == null) {
-			viewers = qLib.getInstance().getServer().getOnlinePlayers().stream().map(Player::getUniqueId).collect(Collectors.toList());
-		}
-
-		viewers.stream().filter(viewer -> qLib.getInstance().getServer().getPlayer(viewer) != null).map(qLib.getInstance().getServer()::getPlayer).forEach(this::update);
-
-		this.lastLines.addAll(this.lines);
-	}
-
-	public void update(Player player) {
-
-		if (!player.getLocation().getWorld().equals(this.location.getWorld())) {
-			return;
-		}
-
-		if (this.lastLines.size() != this.lines.size()) {
-			this.destroy0(player);
-			this.show(player);
-			return;
-		}
-
-		for (int index = 0; index < getRawLines().size(); index++) {
-
-			final HologramLine line = getRawLines().get(index);
-			final String text = ChatColor.translateAlternateColorCodes('&', line.getText());
-			final boolean is18 = PlayerUtils.is18(player);
-
-			try {
-
-				final PacketContainer container = new PacketContainer(PacketType.Play.Server.ENTITY_METADATA);
-
-				container.getIntegers().write(0, is18 ? line.getSkullId() : line.getHorseId());
-
-				final WrappedDataWatcher wrappedDataWatcher = new WrappedDataWatcher();
-
-				wrappedDataWatcher.setObject(is18 ? 2:10,text);
-
-				final List<WrappedWatchableObject> watchableObjects = Arrays.asList(Iterators.toArray(wrappedDataWatcher.iterator(),WrappedWatchableObject.class));
-
-				container.getWatchableCollectionModifier().write(0,watchableObjects);
-
-				try {
-					ProtocolLibrary.getProtocolManager().sendServerPacket(player,container);
-				} catch (Exception ignored) {}
-
-			} catch (IndexOutOfBoundsException e) {
-				this.destroy0(player);
-				this.show(player);
-			}
-
-		}
-	}
-
-	private HologramPacketProvider getPacketProviderForPlayer(Player player) {
-		return ((((CraftPlayer) player).getHandle()).playerConnection.networkManager.getVersion() > 5) ? new Minecraft18HologramPacketProvider() : new Minecraft17HologramPacketProvider();
-	}
-
+        lines.forEach(line -> this.lines.add(new HologramLine(line)));
+
+        this.update();
+    }
+
+
+    public List<String> getLines() {
+
+        List<String> lines = new ArrayList<>();
+
+        for (HologramLine line : this.lines) {
+            lines.add(line.getText());
+        }
+
+        return lines;
+    }
+
+    public List<HologramLine> getRawLines() {
+        return this.lines;
+    }
+
+    public void show(Player player) {
+        if (!canShow(player)) return;
+        destroy0(player);
+        Location next = location.clone().add(0, lines.size() * 0.23D, 0);
+        for (HologramLine line : lines) {
+            PACKETS.getPacketsFor(next, line).sendToPlayer(player);
+            next.subtract(0, 0.23D, 0);
+        }
+        sent.put(player.getUniqueId(), lineIds());
+        currentWatchers.add(player.getUniqueId());
+    }
+
+    private boolean canShow(Player player) {
+        return player.isOnline() && player.getWorld().equals(location.getWorld())
+                && (viewers == null || viewers.contains(player.getUniqueId()));
+    }
+
+    private int[] lineIds() {
+        return lines.stream().mapToInt(HologramLine::getSkullId).toArray();
+    }
+
+    public void forget(UUID id) {
+        currentWatchers.remove(id);
+        sent.remove(id);
+    }
+
+    public void destroy0(Player player) {
+        int[] previous = sent.get(player.getUniqueId());
+        forget(player.getUniqueId());
+        if (previous != null && previous.length > 0 && player.isOnline()) {
+            PacketEvents.getAPI().getPlayerManager().sendPacket(player, new WrapperPlayServerDestroyEntities(previous));
+        }
+    }
+
+    public void update() {
+        for (Player player : Bukkit.getOnlinePlayers()) update(player);
+    }
+
+    public void update(Player player) {
+        if (!canShow(player)) {
+            destroy0(player);
+            return;
+        }
+        if (!Arrays.equals(sent.get(player.getUniqueId()), lineIds())) {
+            show(player);
+            return;
+        }
+        for (HologramLine line : lines) {
+            PacketEvents.getAPI().getPlayerManager().sendPacket(player,
+                    new WrapperPlayServerEntityMetadata(line.getSkullId(), Minecraft18HologramPacketProvider.metadata(line)));
+        }
+    }
 }

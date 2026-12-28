@@ -252,13 +252,13 @@ public class CommandNode {
             }
         }
         try {
-            Stopwatch stopwatch = new Stopwatch();
+            Stopwatch stopwatch = Stopwatch.createUnstarted();
             stopwatch.start();
             this.method.invoke(null, objects.toArray());
             stopwatch.stop();
             int executionThreshold = qLib.getInstance().getConfig().getInt("Command.TimeThreshold", 10);
-            if (!this.async && this.logToConsole && stopwatch.elapsedMillis() >= executionThreshold) {
-                qLib.getInstance().getLogger().warning("Command '/" + this.getFullLabel() + "' took " + stopwatch.elapsedMillis() + "ms!");
+            if (!this.async && this.logToConsole && stopwatch.elapsed(java.util.concurrent.TimeUnit.MILLISECONDS) >= executionThreshold) {
+                qLib.getInstance().getLogger().warning("Command '/" + this.getFullLabel() + "' took " + stopwatch.elapsed(java.util.concurrent.TimeUnit.MILLISECONDS) + "ms!");
             }
             return true;
         }

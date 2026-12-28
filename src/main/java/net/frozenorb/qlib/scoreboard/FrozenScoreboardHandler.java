@@ -24,7 +24,7 @@ public final class FrozenScoreboardHandler {
         }
         Preconditions.checkState(!initiated);
         initiated = true;
-        new ScoreboardThread().start();
+        new ScoreboardThread().run();
         qLib.getInstance().getServer().getPluginManager().registerEvents(new ScoreboardListener(), qLib.getInstance());
     }
 

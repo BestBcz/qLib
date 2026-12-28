@@ -1,23 +1,18 @@
 package net.frozenorb.qlib.menu;
 
 import com.google.common.base.Preconditions;
-import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.frozenorb.qlib.qLib;
-import net.minecraft.server.v1_7_R4.EntityPlayer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftHumanEntity;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.scheduler.BukkitRunnable;
 
 public abstract class Menu {
-    private static Method openInventoryMethod;
     private final ConcurrentHashMap<Integer, Button> buttons = new ConcurrentHashMap<>();
     private boolean autoUpdate = false;
     private boolean updateAfterClick = true;
@@ -45,19 +40,6 @@ public abstract class Menu {
         return inv;
     }
 
-    private static Method getOpenInventoryMethod() {
-        if (openInventoryMethod == null) {
-            try {
-                openInventoryMethod = CraftHumanEntity.class.getDeclaredMethod("openCustomInventory", Inventory.class, EntityPlayer.class, Integer.TYPE);
-                openInventoryMethod.setAccessible(true);
-            }
-            catch (NoSuchMethodException ex) {
-                ex.printStackTrace();
-            }
-        }
-        return openInventoryMethod;
-    }
-
     public Menu() {
     }
 
@@ -66,15 +48,7 @@ public abstract class Menu {
     }
 
     public void openMenu(Player player) {
-        EntityPlayer ep = ((CraftPlayer)player).getHandle();
-        Inventory inv = this.createInventory(player);
-        try {
-            Menu.getOpenInventoryMethod().invoke(player, inv, ep, 0);
-            this.update(player);
-        }
-        catch (Exception ex) {
-            ex.printStackTrace();
-        }
+        if (player.openInventory(createInventory(player)) != null) update(player);
     }
 
     private void update(final Player player) {

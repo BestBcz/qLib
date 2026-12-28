@@ -1,118 +1,121 @@
 package net.frozenorb.qlib.util;
 
-import com.comphenix.protocol.PacketType;
-import com.comphenix.protocol.ProtocolLibrary;
-import com.comphenix.protocol.ProtocolManager;
-import com.comphenix.protocol.events.PacketAdapter;
-import com.comphenix.protocol.events.PacketContainer;
-import com.comphenix.protocol.events.PacketEvent;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.util.Vector;
-
-import java.lang.reflect.InvocationTargetException;
-import java.util.ArrayList;
-import java.util.List;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerAbstract;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUpdateSign;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenSignEditor;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonParseException;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.Plugin;
 
-public class SignGUI {
-
-    protected ProtocolManager protocolManager;
-    protected PacketAdapter packetListener;
-    protected Map<String, SignGUIListener> listeners;
-    protected Map<String, Vector> signLocations;
+public class SignGUI extends PacketListenerAbstract implements Listener {
+    private record Session(Player player, Location location, Vector3i position, SignGUIListener response) {}
+    private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
+    private final Plugin plugin;
 
     public SignGUI(Plugin plugin) {
-        protocolManager = ProtocolLibrary.getProtocolManager();
-        listeners = new ConcurrentHashMap<>();
-        signLocations = new ConcurrentHashMap<>();
-
-        ProtocolLibrary.getProtocolManager().addPacketListener(
-                packetListener =  new PacketAdapter(plugin, PacketType.Play.Client.UPDATE_SIGN)
-                {
-                    @Override
-                    public void onPacketReceiving(PacketEvent event) {
-                        final Player player = event.getPlayer();
-
-                        Vector v = signLocations.remove(player.getName());
-                        if (v == null) return;
-                        List<Integer> list = event.getPacket().getIntegers().getValues();
-                        if (list.get(0) != v.getBlockX()) return;
-                        if (list.get(1) != v.getBlockY()) return;
-                        if (list.get(2) != v.getBlockZ()) return;
-
-                        final String[] lines = event.getPacket().getStringArrays().getValues().get(0);
-                        final SignGUIListener response = listeners.remove(event.getPlayer().getName());
-                        if (response != null) {
-                            event.setCancelled(true);
-                            Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, new Runnable() {
-                                public void run() {
-                                    response.onSignDone(player, lines);
-                                }
-                            });
-                        }
-                    }
-                });
+        this.plugin = plugin;
+        PacketEvents.getAPI().getEventManager().registerListener(this);
+        Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        if (event.isCancelled() || event.getPacketType() != PacketType.Play.Client.UPDATE_SIGN) return;
+        UUID id = event.getUser().getUUID();
+        Session session = id == null ? null : sessions.get(id);
+        if (session == null || event.getPlayer() != session.player) return;
+        WrapperPlayClientUpdateSign sign = new WrapperPlayClientUpdateSign(event);
+        if (!session.position.equals(sign.getBlockPosition())) return;
+        event.setCancelled(true);
+        String[] lines = sign.getTextLines().clone();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!sessions.remove(id, session) || !restore(session)) return;
+            for (int i = 0; i < lines.length; i++) lines[i] = plainText(lines[i]);
+            if (session.response != null) session.response.onSignDone(session.player, lines);
+        });
+    }
+
+    static String plainText(String line) {
+        // Native 1.8 strings and ViaRewind text components both encode the sign as JSON.
+        if (line == null || line.isEmpty()) return "";
+        if (line.charAt(0) != '"' && line.charAt(0) != '{') return line;
+        try {
+            JsonElement value = new JsonParser().parse(line);
+            if (value.isJsonObject()) value = value.getAsJsonObject().get("text");
+            return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
+        } catch (JsonParseException malformed) {
+            return line;
+        }
+    }
 
     public void open(Player player, String[] defaultText, SignGUIListener response) {
-        List<PacketContainer> packets = new ArrayList<PacketContainer>();
-
-        int x = 0, y = 0, z = 0;
-        if (defaultText != null) {
-            x = player.getLocation().getBlockX();
-            z = player.getLocation().getBlockZ();
-
-            PacketContainer packet53 = protocolManager.createPacket(PacketType.Play.Server.BLOCK_CHANGE);
-            packet53.getIntegers().write(0, x).write(1, y).write(2, z);
-            packet53.getBlocks().write(0, org.bukkit.Material.SIGN_POST);
-            packets.add(packet53);
-
-            PacketContainer packet130 = protocolManager.createPacket(PacketType.Play.Server.UPDATE_SIGN);
-            packet130.getIntegers().write(0, x).write(1,y).write(2, z);
-            packet130.getStringArrays().write(0, defaultText);
-            packets.add(packet130);
+        if (!Bukkit.isPrimaryThread()) {
+            Bukkit.getScheduler().runTask(plugin, () -> open(player, defaultText, response));
+            return;
         }
-
-        PacketContainer packet133 = protocolManager.createPacket(PacketType.Play.Server.OPEN_SIGN_ENTITY);
-        packet133.getIntegers().write(0, x).write(2, z);
-        packets.add(packet133);
-
+        UUID id = player.getUniqueId();
+        if (Bukkit.getPlayer(id) != player) return;
+        Session old = sessions.remove(id);
+        if (old != null) restore(old);
+        Location loc = player.getLocation();
+        Vector3i pos = new Vector3i(loc.getBlockX(), 0, loc.getBlockZ());
+        Location target = new Location(loc.getWorld(), pos.x, pos.y, pos.z);
+        String[] lines = {"", "", "", ""};
         if (defaultText != null) {
-            PacketContainer packet53 = protocolManager.createPacket(PacketType.Play.Server.BLOCK_CHANGE);
-            packet53.getIntegers().write(0, x).write(1, 0).write(2, z);
-            packet53.getBlocks().write(0, org.bukkit.Material.BEDROCK);
-            packets.add(packet53);
-        }
-
-        try {
-            for (PacketContainer packet : packets) {
-                protocolManager.sendServerPacket(player, packet);
+            for (int i = 0; i < Math.min(defaultText.length, 4); i++) {
+                if (defaultText[i] != null) lines[i] = defaultText[i];
             }
-            signLocations.put(player.getName(), new Vector(x, y, z));
-            listeners.put(player.getName(), response);
-        } catch (InvocationTargetException e) {
-            e.printStackTrace();
         }
-
+        Session session = new Session(player, target, pos, response);
+        sessions.put(id, session);
+        player.sendBlockChange(target, Material.SIGN_POST, (byte) 0);
+        player.sendSignChange(target, lines);
+        PacketEvents.getAPI().getPlayerManager().sendPacket(player, new WrapperPlayServerOpenSignEditor(pos, true));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (sessions.remove(id, session)) restore(session);
+        }, 20L * 120);
     }
 
+    private boolean restore(Session session) {
+        Player player = session.player;
+        Location loc = session.location;
+        if (Bukkit.getPlayer(player.getUniqueId()) != player || player.getWorld() != loc.getWorld()) return false;
+        if (player.getWorld().isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            Block actual = loc.getBlock();
+            player.sendBlockChange(loc, actual.getType(), actual.getData());
+        }
+        return true;
+    }
 
-
-
+    @EventHandler public void onQuit(PlayerQuitEvent event) { sessions.remove(event.getPlayer().getUniqueId()); }
+    @EventHandler public void onWorldChange(PlayerChangedWorldEvent event) { sessions.remove(event.getPlayer().getUniqueId()); }
 
     public void destroy() {
-        protocolManager.removePacketListener(packetListener);
-        listeners.clear();
-        signLocations.clear();
+        PacketEvents.getAPI().getEventManager().unregisterListener(this);
+        HandlerList.unregisterAll(this);
+        sessions.values().forEach(this::restore);
+        sessions.clear();
     }
 
     public interface SignGUIListener {
-        public void onSignDone(Player player, String[] lines);
-
+        void onSignDone(Player player, String[] lines);
     }
-
 }
