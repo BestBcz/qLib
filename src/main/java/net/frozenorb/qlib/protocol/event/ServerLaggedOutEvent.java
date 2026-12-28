@@ -7,8 +7,15 @@ public class ServerLaggedOutEvent extends Event {
 
     private static final HandlerList handlerList = new HandlerList();
 
+    private final int averagePing;
+
     public ServerLaggedOutEvent(int averagePing) {
         super(true);
+        this.averagePing = averagePing;
+    }
+
+    public int getAveragePing() {
+        return averagePing;
     }
 
     public HandlerList getHandlers() {

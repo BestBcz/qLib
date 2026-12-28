@@ -81,7 +81,8 @@ public final class PlayerUtils {
     }
 
     public static boolean isLagging(Player player) {
-        return !PingAdapter.getLastReply().containsKey(player.getUniqueId()) || MinecraftServer.currentTick - PingAdapter.getLastReply().get(player.getUniqueId()) > 40;
+        Integer reply = PingAdapter.getLastReply().get(player.getUniqueId());
+        return reply == null || MinecraftServer.currentTick - reply > 40;
     }
 
     public static void animateDeath(Player player) {

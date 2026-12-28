@@ -6,6 +6,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class PingAdapterTest {
+    @Test public void lagThresholdAndAsyncSnapshotArePreserved() {
+        assertFalse(LagCheck.shouldNotify(99, 99));
+        assertFalse(LagCheck.shouldNotify(100, 29));
+        assertTrue(LagCheck.shouldNotify(100, 30));
+        assertFalse(LagCheck.shouldNotify(101, 30));
+        var event = new net.frozenorb.qlib.protocol.event.ServerLaggedOutEvent(45);
+        assertTrue(event.isAsynchronous());
+        assertEquals(45, event.getAveragePing());
+    }
+
     @After public void clear() { PingAdapter.clear(); }
 
     @Test public void keepAliveBelongsToThePlayerAndConnection() {
