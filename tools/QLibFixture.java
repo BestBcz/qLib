@@ -1,4 +1,9 @@
 import java.nio.file.Files;
+import net.minecraft.server.v1_8_R3.IScoreboardCriteria;
+import net.minecraft.server.v1_8_R3.PacketPlayOutScoreboardScore;
+import net.minecraft.server.v1_8_R3.PacketPlayOutScoreboardObjective;
+import net.minecraft.server.v1_8_R3.Scoreboard;
+import net.minecraft.server.v1_8_R3.ScoreboardScore;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
@@ -59,6 +64,11 @@ public class QLibFixture extends JavaPlugin implements Listener {
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (args[0].equals("create")) {
             Player anchor = Bukkit.getPlayerExact("Test47");
+            Scoreboard board = new Scoreboard();
+            var objective = board.registerObjective("guard", IScoreboardCriteria.b);
+            var score = new ScoreboardScore(board, objective, "SharedScoreEntry123456789");
+            score.setScore(72);
+            var shared = new PacketPlayOutScoreboardScore(score);
             hologram = FrozenHologramHandler.createHologram().at(anchor.getLocation()).addLines("QLIB_HOLO").build();
             hologram.send();
             FrozenTabHandler.setLayoutProvider(player -> {
@@ -78,6 +88,8 @@ public class QLibFixture extends JavaPlugin implements Listener {
                 if (owner.world.getCubes(owner, above).isEmpty() == (p == anchor)) {
                     throw new AssertionError("wrong client collision shape for " + p.getName());
                 }
+                owner.playerConnection.sendPacket(new PacketPlayOutScoreboardObjective(objective, 0));
+                owner.playerConnection.sendPacket(shared);
                 FrozenBossBarHandler.setBossBar(p, "QLIB_BAR", .5f);
                 new ScoreboardTeamPacketMod("LongTeamNameExceeding16", "01234567890123456", "qSuffix",
                         java.util.List.of("qEntry"), 0).sendToPlayer(p);

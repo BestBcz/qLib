@@ -62,6 +62,11 @@ class Viewer(Victim):
         assert team.read(1) == b'\0'
         text(team)
         assert text(team) == '0123456789012345' and text(team) == 'qSuffix'
+        score, = [io.BytesIO(p) for p in self.packets(0x3c) if b'SharedScoreEntry' in p]
+        expected = 'SharedScoreEntry123456789' if self.protocol == 47 else 'SharedScoreEntry'
+        assert text(score) == expected and score.read(1) == b'\0' and text(score) == 'guard'
+        assert (number(score) if self.protocol == 47 else int.from_bytes(score.read(4), 'big')) == 72
+        assert not score.read()
         self.fake_ids = []
         for packet in self.packets(0x0f):
             if b'QLIB_HOLO' in packet or b'QLIB_BAR' in packet:
@@ -156,7 +161,7 @@ def main():
                 for p in players:
                     p.verify_remove()
                 healthy()
-                print('PASS 4/5/47 tabs, teams, holograms, boss bars, inventory and sign input')
+                print('PASS 4/5/47 tabs, shared scores, teams, holograms, boss bars, inventory and sign input')
             finally:
                 for player in players:
                     player.close()
