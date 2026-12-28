@@ -17,7 +17,6 @@ import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredListener;
 
-import com.google.common.collect.Lists;
 
 public class CancellationDetector<TEvent extends Event> {
 
@@ -26,11 +25,10 @@ public class CancellationDetector<TEvent extends Event> {
     }
         
     private final Class<TEvent> eventClazz;
-    private final List<CancelListener<TEvent>> listeners = Lists.newArrayList();
+    private final List<CancelListener<TEvent>> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     
-    // For reverting the detector
-    private EnumMap<EventPriority, ArrayList<RegisteredListener>> backup;
-    
+    private boolean installed;
+
     public CancellationDetector(Class<TEvent> eventClazz) {
         this.eventClazz = eventClazz;
         injectProxy();
@@ -70,46 +68,52 @@ public class CancellationDetector<TEvent extends Event> {
     
     private void injectProxy() {
         HandlerList list = getHandlerList(eventClazz);
-        EnumMap<EventPriority, ArrayList<RegisteredListener>> slots = getSlots(list);
-        
-        // Keep a copy of this map
-        backup = slots.clone();
-        
         synchronized (list) {
-            for (EventPriority p : slots.keySet().toArray(new EventPriority[0])) {
-                final EventPriority priority = p;
-                final ArrayList<RegisteredListener> proxyList = new ArrayList<RegisteredListener>() {
-                    private static final long serialVersionUID = 7869505892922082581L;
-    
-                    @Override
-                    public boolean add(RegisteredListener e) {
-                        super.add(injectRegisteredListener(e));
-                        return backup.get(priority).add(e);
-                    }
-
-                    @Override
-                    public boolean remove(Object listener) {
-                        // Remove this listener
-                        for (Iterator<RegisteredListener> it = iterator(); it.hasNext(); ) {
-                            DelegatedRegisteredListener delegated = (DelegatedRegisteredListener) it.next();
-                            if (delegated.delegate == listener) {
-                                it.remove();
-                                break;
-                            }
-                        }
-                        return backup.get(priority).remove(listener);
-                    }
-                };
-                slots.put(priority, proxyList);
-                
-                for (RegisteredListener listener : backup.get(priority)) {
-                    proxyList.add(listener);
-                }
+            var slots = getSlots(list);
+            for (EventPriority priority : slots.keySet()) {
+                var wrappers = new WrappedListeners();
+                for (RegisteredListener listener : slots.get(priority)) wrappers.add(listener);
+                slots.put(priority, wrappers);
             }
+            installed = true;
+            invalidate(list);
         }
     }
-    
-    // The core of our magic
+
+    private static void invalidate(HandlerList list) {
+        try {
+            Field handlers = HandlerList.class.getDeclaredField("handlers");
+            handlers.setAccessible(true);
+            handlers.set(list, null);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Unable to rebuild event listeners", error);
+        }
+    }
+
+    private final class WrappedListeners extends ArrayList<RegisteredListener> {
+        @Override public boolean add(RegisteredListener listener) {
+            return super.add(injectRegisteredListener(listener));
+        }
+
+        @Override public boolean contains(Object listener) {
+            for (RegisteredListener entry : this) {
+                if (entry == listener || ((DelegatedRegisteredListener) entry).delegate == listener) return true;
+            }
+            return false;
+        }
+
+        @Override public boolean remove(Object listener) {
+            for (Iterator<RegisteredListener> it = iterator(); it.hasNext();) {
+                RegisteredListener entry = it.next();
+                if (entry == listener || ((DelegatedRegisteredListener) entry).delegate == listener) {
+                    it.remove();
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
     private RegisteredListener injectRegisteredListener(final RegisteredListener listener) {
         return new DelegatedRegisteredListener(listener) {
             @SuppressWarnings("unchecked")
@@ -142,23 +146,24 @@ public class CancellationDetector<TEvent extends Event> {
     }
     
     public void close() {
-        if (backup != null) {
-            try {
-                HandlerList list = getHandlerList(eventClazz);
-                getSlotsField(list).set(list, backup);
-                
-                Field handlers = list.getClass().getDeclaredField("handlers");
-                handlers.setAccessible(true);
-                handlers.set(list, null);
-                
-            } catch (Exception e) {
-                throw new RuntimeException("Unable to clean up handler list.", e);
+        HandlerList list = getHandlerList(eventClazz);
+        synchronized (list) {
+            if (!installed) return;
+            var slots = getSlots(list);
+            for (EventPriority priority : slots.keySet()) {
+                // Unwrap only the listeners still registered, including plugins loaded after qLib.
+                var current = new ArrayList<RegisteredListener>();
+                for (RegisteredListener wrapper : slots.get(priority)) {
+                    current.add(((DelegatedRegisteredListener) wrapper).delegate);
+                }
+                slots.put(priority, current);
             }
-            
-            backup = null;
+            installed = false;
+            listeners.clear();
+            invalidate(list);
         }
     }
-    
+
     /**
      * Retrieve the handler list associated with the given class.
      * 

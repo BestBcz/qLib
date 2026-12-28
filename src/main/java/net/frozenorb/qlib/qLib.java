@@ -65,6 +65,7 @@ public final class qLib extends JavaPlugin {
     @Getter private SignGUI signGUI;
     private final java.util.List<PacketListenerAbstract> listeners = new java.util.ArrayList<>();
     private ScheduledExecutorService hourExecutor;
+    private boolean chatInitialized;
     private JedisPool localJedisPool;
     private JedisPool backboneJedisPool;
 
@@ -100,6 +101,7 @@ public final class qLib extends JavaPlugin {
         AutoRebootHandler.init();
         FrozenVisibilityHandler.init();
         ChatHandler.init();
+        chatInitialized = true;
         FrozenHologramHandler.init();
         FrozenCommandHandler.registerAll(this);
         FrozenCommandHandler.registerPackage(this, "net.frozenorb.qlib.chat.commands");
@@ -122,6 +124,7 @@ public final class qLib extends JavaPlugin {
 
     public void onDisable() {
         if (hourExecutor != null) hourExecutor.shutdownNow();
+        if (chatInitialized) ChatHandler.getDetector().close();
         if (signGUI != null) signGUI.destroy();
         for (PacketListenerAbstract listener : listeners) PacketEvents.getAPI().getEventManager().unregisterListener(listener);
         listeners.clear();
