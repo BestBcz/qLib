@@ -27,6 +27,7 @@ import net.frozenorb.qlib.util.TPSUtils;
 import net.frozenorb.qlib.uuid.FrozenUUIDCache;
 import net.frozenorb.qlib.visibility.FrozenVisibilityHandler;
 import net.frozenorb.qlib.xpacket.FrozenXPacketHandler;
+import net.frozenorb.qlib.protocol.ClientMovementListener;
 import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -91,6 +92,8 @@ public final class qLib extends JavaPlugin {
             this.getLogger().warning("Couldn't connect to a Backbone Redis instance at " + this.getConfig().getString("BackboneRedis.Host") + ".");
         }
         //bridge = this.getConfig().getBoolean("Bridge", true);
+        Bukkit.getPluginManager().registerEvents(new ClientMovementListener(), this);
+        Bukkit.getOnlinePlayers().forEach(ClientMovementListener::apply);
         FrozenCommandHandler.init();
         FrozenNametagHandler.init();
         FrozenScoreboardHandler.init();

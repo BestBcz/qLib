@@ -2,6 +2,8 @@
 
 本分支使用 Java 17，要求服务端提供 MicetSpigot R3 的伪装 API 和已固定版本的 PacketEvents。加载顺序由 plugin.yml 的硬依赖保证。插件不再打包或加载 ProtocolLib。1.7 的客户端转换由后端 ViaVersion、ViaBackwards、ViaRewind 负责。
 
+需要 MicetSpigot 的 0020 移动补丁。玩家加入时从 PacketEvents 取得原始协议号并传给当前连接。协议 4 和 5 使用 0.5 格台阶和 1.7 地毯碰撞，其余使用 R3 默认值。联测会在同一地毯上查询三名玩家的实际碰撞箱。
+
 ## 本地构建
 
 先在同级的 MicetSpigot port/1.8 工作树完成 R3 和配套插件构建，再运行核心的 tools/r3/install-plugin-deps.py。该脚本安装 net.hylist:micetspigot-runtime:1.8.8-R0.1-SNAPSHOT 与 net.hylist:packetevents-runtime:2.14.1-micet-addb80e。回到本仓库执行以下命令。

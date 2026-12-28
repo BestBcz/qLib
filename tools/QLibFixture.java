@@ -69,6 +69,15 @@ public class QLibFixture extends JavaPlugin implements Listener {
             });
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (TabUtils.is18(p) != (p == anchor)) throw new AssertionError(p.getName());
+                // Query the actual mixed-client world, including the layer above the legacy carpet plane.
+                var owner = ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer) p).getHandle();
+                int x = anchor.getLocation().getBlockX(), z = anchor.getLocation().getBlockZ();
+                p.getWorld().getBlockAt(x, 64, z).setType(org.bukkit.Material.STONE, false);
+                p.getWorld().getBlockAt(x, 65, z).setType(org.bukkit.Material.CARPET, false);
+                var above = new net.minecraft.server.v1_8_R3.AxisAlignedBB(x + .1, 65.02, z + .1, x + .9, 65.03, z + .9);
+                if (owner.world.getCubes(owner, above).isEmpty() == (p == anchor)) {
+                    throw new AssertionError("wrong client collision shape for " + p.getName());
+                }
                 FrozenBossBarHandler.setBossBar(p, "QLIB_BAR", .5f);
                 new ScoreboardTeamPacketMod("LongTeamNameExceeding16", "01234567890123456", "qSuffix",
                         java.util.List.of("qEntry"), 0).sendToPlayer(p);
