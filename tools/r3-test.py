@@ -88,6 +88,15 @@ class Viewer(Victim):
         assert all(i in destroyed for i in self.fake_ids), (self.protocol, self.fake_ids, destroyed)
 
 
+def configure(data):
+    # Seed the isolated config under the data root selected by the core's test harness.
+    folder = data/'qLib'
+    folder.mkdir()
+    (folder/'config.yml').write_text(
+        'testing: true\nRedis:\n  Host: 127.0.0.2\nBackboneRedis:\n  Host: 127.0.0.3\n'
+        'UUIDCache:\n  Backend: net.frozenorb.qlib.uuid.impl.BukkitUUIDCache\n', encoding='ascii')
+
+
 def main():
     args.jar = JAR
     args.audit = args.velocity = args.no_compression = False
@@ -119,7 +128,9 @@ def main():
             for file in directory.glob('*.class'):
                 jar.write(file, file.name)
         args.plugin.append(fixture)
-        with backend(args, out) as (_, port, lines, command, _):
+        with backend(args, out, configure_plugins=configure) as (folder, port, lines, command, _):
+            assert (folder/'config/qLib/config.yml').is_file()
+            assert not (folder/'plugins/qLib').exists()
             players = []
 
             def healthy():

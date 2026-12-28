@@ -1,10 +1,8 @@
-import java.nio.file.Files;
 import net.minecraft.server.v1_8_R3.IScoreboardCriteria;
 import net.minecraft.server.v1_8_R3.PacketPlayOutScoreboardScore;
 import net.minecraft.server.v1_8_R3.PacketPlayOutScoreboardObjective;
 import net.minecraft.server.v1_8_R3.Scoreboard;
 import net.minecraft.server.v1_8_R3.ScoreboardScore;
-import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 import java.util.HashMap;
@@ -30,19 +28,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 public class QLibFixture extends JavaPlugin implements Listener {
     private final Map<UUID, Integer> opened = new HashMap<>(), closed = new HashMap<>();
     private Hologram hologram;
-
-    @Override public void onLoad() {
-        try {
-            Path folder = Path.of("plugins/qLib");
-            Files.createDirectories(folder);
-            Files.writeString(folder.resolve("config.yml"),
-                    "testing: true\nRedis:\n  Host: 127.0.0.2\nBackboneRedis:\n  Host: 127.0.0.3\n" +
-                    "UUIDCache:\n  Backend: net.frozenorb.qlib.uuid.impl.BukkitUUIDCache\n",
-                    java.nio.file.StandardOpenOption.CREATE_NEW);
-        } catch (Exception ex) {
-            throw new IllegalStateException(ex);
-        }
-    }
 
     @Override public void onEnable() {
         if (!qLib.testing) throw new AssertionError("testing disabled");
