@@ -6,7 +6,7 @@
 
 ## 本地构建
 
-先在同级的 MicetSpigot port/1.8 工作树完成 R3 和配套插件构建，再运行核心的 tools/r3/install-plugin-deps.py。该脚本安装 net.hylist:micetspigot-runtime:1.8.8-R0.1-SNAPSHOT 与 net.hylist:packetevents-runtime:2.14.1-micet-addb80e。回到本仓库执行以下命令。
+先在 MicetSpigot 的 `main` 分支完成 R3 和配套插件构建，再运行核心目录下的 `tools/r3/install-plugin-deps.py`。该脚本安装 net.hylist:micetspigot-runtime:1.8.8-R0.1-SNAPSHOT 与 net.hylist:packetevents-runtime:2.14.1-micet-addb80e。回到本仓库执行以下命令。
 
 ```powershell
 mvn clean install
