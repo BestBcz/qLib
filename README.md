@@ -6,11 +6,13 @@
 
 ## 本地构建
 
-先在 MicetSpigot 的 `main` 分支完成 R3 和配套插件构建，再运行核心目录下的 `tools/r3/install-plugin-deps.py`。该脚本安装 net.hylist:micetspigot-runtime:1.8.8-R0.1-SNAPSHOT 与 net.hylist:packetevents-runtime:2.14.1-micet-addb80e。回到本仓库执行以下命令。
+只需拉取本仓库的 `main`，使用 JDK 17 和 Maven 3.9 运行以下命令。Maven 会从 [Micet-PotPvP 的 lib 分支](https://github.com/BestBcz/Micet-PotPvP/tree/lib) 的固定提交下载缺少的 MicetSpigot 和 PacketEvents，首次构建请关闭离线模式。
 
 ```powershell
-mvn clean install
+mvn clean package
 ```
+
+要将自己修改的 qLib 提供给本机其他项目，可改用 `mvn clean install`。
 
 成品为 target/qLib.jar，供插件编译的坐标为 net.frozenorb:qLib:1.8.8-R0.1-SNAPSHOT。服务器只放一份 packetevents 提供者，与核心文档中的 Grim Lite 搭配。迁移原配置时保留生产环境两个 Redis 地址。测试模式会跳过 Redis 和 Tab 皮肤获取，禁止将临时服配置直接上线。
 
